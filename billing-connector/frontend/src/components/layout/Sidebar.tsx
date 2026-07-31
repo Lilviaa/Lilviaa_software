@@ -1,0 +1,46 @@
+import logoUrl from '../../assets/Picsart_26-07-04_12-25-47-887.png';
+import { Receipt, ShoppingBag, Database } from 'lucide-react';
+
+export type PageType = 'billing' | 'orders' | 'backup';
+
+interface SidebarProps {
+  activePage: PageType;
+  onNavigate: (page: PageType) => void;
+}
+
+export function Sidebar({ activePage, onNavigate }: SidebarProps) {
+  const navItems: { id: PageType; label: string; icon: React.ElementType }[] = [
+    { id: 'billing', label: 'Billing', icon: Receipt },
+    { id: 'orders', label: 'Orders', icon: ShoppingBag },
+    { id: 'backup', label: 'Backup', icon: Database },
+  ];
+
+  return (
+    <div className="flex w-64 flex-col border-r border-sand bg-white px-4 py-8 shadow-sm print:hidden">
+      <div className="mb-10 px-4">
+        <img src={logoUrl} alt="Lilviaa Logo" className="h-12 w-auto object-contain" />
+      </div>
+      
+      <nav className="flex flex-col gap-2">
+        {navItems.map(item => {
+          const Icon = item.icon;
+          const isActive = activePage === item.id;
+          return (
+            <button
+              key={item.id}
+              onClick={() => onNavigate(item.id)}
+              className={`flex items-center gap-3 rounded-2xl px-4 py-3 text-sm font-semibold transition-colors ${
+                isActive 
+                  ? 'bg-primary/10 text-primary' 
+                  : 'text-cocoa/70 hover:bg-cream hover:text-cocoa'
+              }`}
+            >
+              <Icon className="h-5 w-5" />
+              {item.label}
+            </button>
+          );
+        })}
+      </nav>
+    </div>
+  );
+}
