@@ -10,6 +10,7 @@ export interface SearchAutocompleteProps<T> {
   filterOption: (option: T, query: string) => boolean;
   renderOption: (option: T) => React.ReactNode;
   onSelect: (option: T) => void;
+  onSearchChange?: (query: string) => void;
   className?: string;
 }
 
@@ -19,6 +20,7 @@ export function SearchAutocomplete<T>({
   filterOption,
   renderOption,
   onSelect,
+  onSearchChange,
   className
 }: SearchAutocompleteProps<T>) {
   const [query, setQuery] = useState("")
@@ -35,7 +37,7 @@ export function SearchAutocomplete<T>({
     return () => document.removeEventListener("mousedown", handleClickOutside)
   }, [])
 
-  const filteredOptions = query ? options.filter(opt => filterOption(opt, query)) : []
+  const filteredOptions = query ? options.filter(opt => filterOption(opt, query)) : options;
 
   return (
     <div ref={wrapperRef} className={cn("relative", className)}>
@@ -48,12 +50,13 @@ export function SearchAutocomplete<T>({
           onChange={(e) => {
             setQuery(e.target.value)
             setIsOpen(true)
+            onSearchChange?.(e.target.value)
           }}
           onFocus={() => setIsOpen(true)}
         />
       </div>
       
-      {isOpen && query && (
+      {isOpen && (
         <div className="absolute z-10 mt-2 max-h-60 w-full overflow-auto rounded-2xl border border-sand bg-white py-2 shadow-cute">
           {filteredOptions.length === 0 ? (
             <div className="px-4 py-3 text-sm text-cocoa/50">No results found.</div>

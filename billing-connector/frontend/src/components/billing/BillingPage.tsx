@@ -1,119 +1,111 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Card, CardHeader, CardTitle, CardContent } from "../ui/Card";
 import { Input } from "../ui/Input";
 import { Button } from "../ui/Button";
 import { Select } from "../ui/Select";
 import { SearchAutocomplete } from "../ui/SearchAutocomplete";
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "../ui/Table";
-import { Trash2, Tag, X } from "lucide-react";
-
-export interface Customer {
-  id: string;
-  name: string;
-  phone: string;
-  address?: string;
-  gst?: string;
-}
-
-export interface Product {
-  id: string;
-  name: string;
-  sku: string;
-  price: number;
-  availableSizes: string[];
-}
+import { Trash2 } from "lucide-react";
+import { fetchCustomer, upsertCustomer, searchProducts, createOfflineOrder, ApiProduct } from "../../lib/api";
 
 export interface BillItem {
   id: string;
-  product: Product;
+  product_id: string;
+  product_name: string;
+  sku: string;
+  variant_id: string;
   size: string;
+  stock: number;
   quantity: number;
+  unit_price: number;
   total: number;
+  available_variants: any[];
 }
-
-export interface Coupon {
-  code: string;
-  type: 'percentage' | 'fixed';
-  value: number;
-}
-
-const MOCK_PRODUCTS: Product[] = [
-  { id: '1', name: 'White Cotton Shirt', sku: 'SH-WHT-01', price: 999, availableSizes: ['S', 'M', 'L', 'XL'] },
-  { id: '2', name: 'Premium Blue Kurta', sku: 'KU-BLU-02', price: 1499, availableSizes: ['M', 'L', 'XXL'] },
-  { id: '3', name: 'Floral Summer Dress', sku: 'DR-FLR-03', price: 1999, availableSizes: ['S', 'M', 'L'] },
-  { id: '4', name: 'Classic Blue Jeans', sku: 'JN-BLU-04', price: 1299, availableSizes: ['28', '30', '32', '34'] },
-  { id: '5', name: 'Black Leather Belt', sku: 'AC-BLT-05', price: 499, availableSizes: ['One Size'] },
-  { id: '6', name: 'White Sneakers', sku: 'SH-SNK-06', price: 2499, availableSizes: ['7', '8', '9', '10', '11'] },
-  { id: '7', name: 'Red Checkered Shirt', sku: 'SH-RED-07', price: 899, availableSizes: ['M', 'L', 'XL'] },
-  { id: '8', name: 'Grey Wool Sweater', sku: 'SW-GRY-08', price: 1799, availableSizes: ['S', 'M', 'L'] },
-];
-
-const MOCK_COUPONS: Coupon[] = [
-  { code: 'SUMMER20', type: 'percentage', value: 20 },
-  { code: 'WELCOME10', type: 'percentage', value: 10 },
-  { code: 'FLAT500', type: 'fixed', value: 500 },
-];
 
 export function BillingPage() {
-  const [customer, setCustomer] = useState<Partial<Customer>>({});
+  const [customer, setCustomer] = useState({ name: "", phone: "", address: "", gst: "" });
   const [items, setItems] = useState<BillItem[]>([]);
-
   const [invoiceFormat, setInvoiceFormat] = useState("a4-2");
   
-  const [couponInput, setCouponInput] = useState("");
-  const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
-  const [couponError, setCouponError] = useState("");
+  // Explicit Payment Method State
+  const [paymentMethod, setPaymentMethod] = useState("");
   
-  // New manual discount state
+  // Manual discount state
+  const [discountType, setDiscountType] = useState<"fixed" | "percentage">("fixed");
   const [manualDiscountInput, setManualDiscountInput] = useState("");
-
-  // In a real app, this would be fetched from an API
-  const searchResults: Product[] = MOCK_PRODUCTS; 
+  
+  const [searchResults, setSearchResults] = useState<ApiProduct[]>([]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [successMsg, setSuccessMsg] = useState("");
+  const [errorMsg, setErrorMsg] = useState("");
 
   const subtotal = items.reduce((sum, item) => sum + item.total, 0);
+  const manualDiscountVal = parseFloat(manualDiscountInput) || 0;
   
-  // Parse manual discount
-  const manualDiscount = parseFloat(manualDiscountInput) || 0;
-  
-  let discount = 0;
-  if (appliedCoupon) {
-    if (appliedCoupon.type === 'percentage') {
-      discount = subtotal * (appliedCoupon.value / 100);
-    } else if (appliedCoupon.type === 'fixed') {
-      discount = Math.min(appliedCoupon.value, subtotal);
-    }
+  let calculatedDiscount = 0;
+  if (discountType === "percentage") {
+    calculatedDiscount = (subtotal * manualDiscountVal) / 100;
+  } else {
+    calculatedDiscount = manualDiscountVal;
   }
   
-  // Add manual discount to total discount
-  discount = Math.min(discount + manualDiscount, subtotal);
-
-  const gst = (subtotal - discount) * 0.18; // Example 18% GST on discounted amount
+  const discount = Math.min(calculatedDiscount, subtotal);
+  const gst = (subtotal - discount) * 0.18; // Example 18% GST
   const grandTotal = subtotal - discount + gst;
 
-  const handleApplyCoupon = () => {
-    setCouponError("");
-    const coupon = MOCK_COUPONS.find(c => c.code === couponInput.toUpperCase());
-    if (coupon) {
-      setAppliedCoupon(coupon);
-      setCouponInput("");
-    } else {
-      setCouponError("Invalid coupon code");
+  // Initial fetch of all products
+  useEffect(() => {
+    handleSearchChange("");
+  }, []);
+
+  const handlePhoneBlur = async () => {
+    if (!customer.phone || customer.phone.length < 10) return;
+    try {
+      const existing = await fetchCustomer(customer.phone);
+      if (existing) {
+        setCustomer(prev => ({
+          ...prev,
+          name: existing.name || prev.name,
+          address: existing.address || prev.address,
+          gst: existing.gst || prev.gst
+        }));
+      }
+    } catch (e) {
+      console.error(e);
     }
   };
 
-  const handleRemoveCoupon = () => {
-    setAppliedCoupon(null);
+  const handleSearchChange = async (query: string) => {
+    try {
+      const results = await searchProducts(query);
+      setSearchResults(results);
+    } catch (e) {
+      console.error(e);
+    }
   };
 
-  const handleProductSelect = (product: Product) => {
-    // In a real app, we might prompt for size first, or add default size
-    const size = product.availableSizes[0] || "Default";
+  const handleProductSelect = (product: ApiProduct) => {
+    if (!product.product_variants || product.product_variants.length === 0) return;
+    
+    // Default to the first available variant
+    const defaultVariant = product.product_variants[0];
+    const unitPrice = defaultVariant.price_override || product.sale_price || product.base_price;
+    
+    const stock = defaultVariant.stock || 0;
+    const initialQty = stock > 0 ? 1 : 0;
+    
     const newItem: BillItem = {
-      id: Math.random().toString(36).substr(2, 9),
-      product,
-      size,
-      quantity: 1,
-      total: product.price,
+      id: Math.random().toString(36).substring(2, 9),
+      product_id: product.id,
+      product_name: product.name,
+      sku: defaultVariant.sku || product.slug,
+      variant_id: defaultVariant.id,
+      size: defaultVariant.size,
+      stock: stock,
+      quantity: initialQty,
+      unit_price: unitPrice,
+      total: initialQty * unitPrice,
+      available_variants: product.product_variants
     };
     setItems([...items, newItem]);
   };
@@ -125,19 +117,94 @@ export function BillingPage() {
   const updateQuantity = (id: string, qty: number) => {
     setItems(items.map(item => {
       if (item.id === id) {
-        return { ...item, quantity: qty, total: qty * item.product.price };
+        const validQty = item.stock > 0 ? Math.max(1, Math.min(qty, item.stock)) : 0;
+        return { ...item, quantity: validQty, total: validQty * item.unit_price };
       }
       return item;
     }));
   };
 
-  const updateSize = (id: string, size: string) => {
+  const updateSize = (id: string, variant_id: string) => {
     setItems(items.map(item => {
       if (item.id === id) {
-        return { ...item, size };
+        const newVariant = item.available_variants.find(v => v.id === variant_id);
+        if (!newVariant) return item;
+        const newPrice = newVariant.price_override || newVariant.sale_price || item.unit_price;
+        const newStock = newVariant.stock || 0;
+        const validQty = newStock > 0 ? Math.max(1, Math.min(item.quantity, newStock)) : 0;
+        return { 
+          ...item, 
+          variant_id: newVariant.id, 
+          size: newVariant.size,
+          sku: newVariant.sku,
+          stock: newStock,
+          quantity: validQty,
+          unit_price: newPrice,
+          total: validQty * newPrice
+        };
       }
       return item;
     }));
+  };
+
+  const handlePrintAndComplete = async () => {
+    setErrorMsg("");
+    setSuccessMsg("");
+
+    if (!paymentMethod) {
+      setErrorMsg("Please select a Payment Method.");
+      return;
+    }
+    if (!customer.name || !customer.phone) {
+      setErrorMsg("Customer Name and Phone are required.");
+      return;
+    }
+    if (items.length === 0) {
+      setErrorMsg("Add at least one product to the bill.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      // 1. Upsert Customer
+      await upsertCustomer({
+        phone: customer.phone,
+        name: customer.name,
+        address: customer.address,
+        gst: customer.gst
+      });
+
+      // 2. Create Order
+      const orderPayload = {
+        offline_customer_name: customer.name,
+        offline_customer_phone: customer.phone,
+        total_amount: grandTotal,
+        payment_method: paymentMethod,
+        items: items.map(i => ({
+          product_variant_id: i.variant_id,
+          quantity: i.quantity,
+          unit_price: i.unit_price,
+          total_price: i.total
+        }))
+      };
+
+      await createOfflineOrder(orderPayload);
+      
+      // Success! Reset form
+      setSuccessMsg("Order created successfully!");
+      setCustomer({ name: "", phone: "", address: "", gst: "" });
+      setItems([]);
+      setPaymentMethod("");
+      setManualDiscountInput("");
+      
+      // Clear success msg after 3s
+      setTimeout(() => setSuccessMsg(""), 3000);
+      
+    } catch (e: any) {
+      setErrorMsg(e.message || "Failed to complete order.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -151,24 +218,25 @@ export function BillingPage() {
           <CardContent>
             <div className="grid grid-cols-2 gap-4">
               <Input 
-                placeholder="Customer Name" 
-                value={customer.name || ""}
+                placeholder="Phone Number (Required)" 
+                value={customer.phone}
+                onChange={(e) => setCustomer({...customer, phone: e.target.value})}
+                onBlur={handlePhoneBlur}
+              />
+              <Input 
+                placeholder="Customer Name (Required)" 
+                value={customer.name}
                 onChange={(e) => setCustomer({...customer, name: e.target.value})}
               />
               <Input 
-                placeholder="Phone Number" 
-                value={customer.phone || ""}
-                onChange={(e) => setCustomer({...customer, phone: e.target.value})}
-              />
-              <Input 
                 placeholder="Address (Optional)" 
-                value={customer.address || ""}
+                value={customer.address}
                 onChange={(e) => setCustomer({...customer, address: e.target.value})}
                 className="col-span-2"
               />
               <Input 
                 placeholder="GST Number (Optional)" 
-                value={customer.gst || ""}
+                value={customer.gst}
                 onChange={(e) => setCustomer({...customer, gst: e.target.value})}
                 className="col-span-2"
               />
@@ -181,22 +249,35 @@ export function BillingPage() {
             <CardTitle>Products</CardTitle>
           </CardHeader>
           <CardContent className="flex-1 flex flex-col gap-4">
-            <SearchAutocomplete<Product>
+            <SearchAutocomplete<ApiProduct>
               placeholder="Search products by name or SKU..."
               options={searchResults}
+              onSearchChange={handleSearchChange}
               filterOption={(option, query) => 
                 option.name.toLowerCase().includes(query.toLowerCase()) || 
-                option.sku.toLowerCase().includes(query.toLowerCase())
+                option.slug.toLowerCase().includes(query.toLowerCase())
               }
-              renderOption={(option) => (
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="font-semibold">{option.name}</p>
-                    <p className="text-xs text-cocoa/50">SKU: {option.sku}</p>
+              renderOption={(option) => {
+                const price = option.sale_price || option.base_price;
+                const totalStock = option.product_variants?.reduce((sum, v) => sum + (v.stock || 0), 0) || 0;
+                
+                return (
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="font-semibold">{option.name}</p>
+                      <p className="text-xs text-cocoa/70 mt-0.5 font-medium">
+                        {option.product_variants?.map(v => `${v.size}(${v.stock})`).join(', ')}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-medium">₹{price.toFixed(2)}</p>
+                      <p className={`text-xs font-bold mt-0.5 ${totalStock > 0 ? 'text-green-600' : 'text-red-500'}`}>
+                        Stock: {totalStock}
+                      </p>
+                    </div>
                   </div>
-                  <p className="font-medium">₹{option.price.toFixed(2)}</p>
-                </div>
-              )}
+                );
+              }}
               onSelect={handleProductSelect}
             />
 
@@ -223,30 +304,37 @@ export function BillingPage() {
                     items.map(item => (
                       <TableRow key={item.id}>
                         <TableCell>
-                          <p className="font-medium">{item.product.name}</p>
-                          <p className="text-xs text-cocoa/50">{item.product.sku}</p>
+                          <p className="font-medium">{item.product_name}</p>
+                          <p className="text-xs text-cocoa/50">{item.sku}</p>
                         </TableCell>
                         <TableCell>
                           <select 
-                            value={item.size}
+                            value={item.variant_id}
                             onChange={(e) => updateSize(item.id, e.target.value)}
-                            className="bg-transparent text-sm focus:outline-none"
+                            className="bg-transparent text-sm focus:outline-none cursor-pointer"
                           >
-                            {item.product.availableSizes.map(size => (
-                              <option key={size} value={size}>{size}</option>
+                            {item.available_variants.map(v => (
+                              <option key={v.id} value={v.id}>{v.size} ({v.stock || 0} in stock)</option>
                             ))}
                           </select>
                         </TableCell>
                         <TableCell>
                           <Input 
                             type="number" 
-                            min="1" 
+                            min={item.stock > 0 ? "1" : "0"}
+                            max={item.stock}
                             className="h-8 w-16 px-2 text-center rounded-lg"
                             value={item.quantity}
-                            onChange={(e) => updateQuantity(item.id, parseInt(e.target.value) || 1)}
+                            onChange={(e) => updateQuantity(item.id, parseInt(e.target.value) || 0)}
                           />
+                          {item.stock > 0 && item.quantity >= item.stock && (
+                            <p className="text-[10px] text-red-500 mt-1 text-center font-semibold">Max {item.stock}</p>
+                          )}
+                          {item.stock === 0 && (
+                            <p className="text-[10px] text-red-500 mt-1 text-center font-semibold">Out of stock</p>
+                          )}
                         </TableCell>
-                        <TableCell>₹{item.product.price.toFixed(2)}</TableCell>
+                        <TableCell>₹{item.unit_price.toFixed(2)}</TableCell>
                         <TableCell className="font-semibold">₹{item.total.toFixed(2)}</TableCell>
                         <TableCell>
                           <button 
@@ -279,19 +367,26 @@ export function BillingPage() {
                 <span className="font-medium">₹{subtotal.toFixed(2)}</span>
               </div>
               <div className="flex justify-between items-center text-sm">
-                <span className="text-cocoa/70">
-                  Discount
-                  {appliedCoupon && appliedCoupon.type === 'percentage' && ` (${appliedCoupon.value}%)`}
-                </span>
+                <span className="text-cocoa/70">Discount</span>
                 <div className="flex items-center gap-2">
+                  <select 
+                    value={discountType}
+                    onChange={(e) => setDiscountType(e.target.value as "fixed" | "percentage")}
+                    className="h-8 rounded-lg border border-sand bg-transparent text-xs px-1 focus:outline-none"
+                  >
+                    <option value="fixed">₹</option>
+                    <option value="percentage">%</option>
+                  </select>
                   <Input 
                     type="number" 
-                    placeholder="₹ 0" 
+                    placeholder={discountType === "fixed" ? "₹ 0" : "0 %"} 
                     value={manualDiscountInput}
                     onChange={(e) => setManualDiscountInput(e.target.value)}
                     className="h-8 w-20 px-2 py-1 text-right text-xs"
+                    min="0"
+                    max={discountType === "percentage" ? "100" : undefined}
                   />
-                  <span className="font-medium text-green-600">-₹{discount.toFixed(2)}</span>
+                  <span className="font-medium text-green-600 w-16 text-right">-₹{discount.toFixed(2)}</span>
                 </div>
               </div>
               <div className="flex justify-between text-sm">
@@ -305,49 +400,26 @@ export function BillingPage() {
               <span className="text-3xl font-bold text-primary">₹{grandTotal.toFixed(2)}</span>
             </div>
 
-            <div className="pt-4 flex flex-col gap-3 border-t border-sand">
-              <label className="text-sm font-semibold text-cocoa flex items-center gap-2">
-                <Tag className="h-4 w-4 text-cocoa/70" /> Coupons & Offers
-              </label>
-              {appliedCoupon ? (
-                <div className="flex items-center justify-between rounded-xl bg-green-50 px-4 py-3 border border-green-200">
-                  <div className="flex flex-col">
-                    <span className="font-semibold text-green-800">{appliedCoupon.code}</span>
-                    <span className="text-xs text-green-700">
-                      {appliedCoupon.type === 'percentage' ? `${appliedCoupon.value}% OFF` : `₹${appliedCoupon.value} OFF`} applied
-                    </span>
-                  </div>
-                  <button 
-                    onClick={handleRemoveCoupon}
-                    className="text-green-700 hover:text-green-900 transition-colors"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-              ) : (
-                <div className="flex flex-col gap-2">
-                  <div className="flex gap-2">
-                    <Input 
-                      placeholder="Enter coupon code" 
-                      value={couponInput}
-                      onChange={(e) => {
-                        setCouponInput(e.target.value);
-                        setCouponError("");
-                      }}
-                      onKeyDown={(e) => e.key === 'Enter' && handleApplyCoupon()}
-                      className="uppercase"
-                    />
-                    <Button variant="secondary" onClick={handleApplyCoupon}>
-                      Apply
-                    </Button>
-                  </div>
-                  {couponError && <p className="text-sm text-red-500 pl-1">{couponError}</p>}
-                  <p className="text-xs text-cocoa/50 pl-1 mt-1">Try: SUMMER20, WELCOME10, FLAT500</p>
-                </div>
-              )}
-            </div>
-
             <div className="mt-auto pt-4 flex flex-col gap-4 border-t border-sand">
+              
+              {/* Payment Method - Explicit Selection Required */}
+              <div className="flex flex-col gap-2">
+                <label className="text-sm font-semibold text-cocoa">Payment Method <span className="text-red-500">*</span></label>
+                <Select 
+                  value={paymentMethod}
+                  onChange={(e) => {
+                    setPaymentMethod(e.target.value);
+                    setErrorMsg(""); // clear error when they select
+                  }}
+                  options={[
+                    { value: "", label: "Select Payment Method..." },
+                    { value: "cash", label: "Cash" },
+                    { value: "upi", label: "UPI" },
+                    { value: "card", label: "Card" },
+                  ]}
+                />
+              </div>
+
               <div className="flex flex-col gap-2">
                 <label className="text-sm font-semibold text-cocoa">Invoice Format</label>
                 <Select 
@@ -363,14 +435,23 @@ export function BillingPage() {
               </div>
 
               <div className="flex flex-col gap-3 mt-4">
-                <Button variant="default" size="lg" className="w-full">
-                  Print & Complete
+                {errorMsg && <p className="text-sm text-red-500 font-medium">{errorMsg}</p>}
+                {successMsg && <p className="text-sm text-green-600 font-medium">{successMsg}</p>}
+
+                <Button 
+                  variant="default" 
+                  size="lg" 
+                  className="w-full"
+                  onClick={handlePrintAndComplete}
+                  disabled={isSubmitting}
+                >
+                  {isSubmitting ? "Processing..." : "Print & Complete"}
                 </Button>
                 <div className="flex gap-3">
-                  <Button variant="secondary" className="w-1/2">
+                  <Button variant="secondary" className="w-1/2" onClick={() => {}} disabled={isSubmitting}>
                     Print Invoice
                   </Button>
-                  <Button variant="outline" className="w-1/2">
+                  <Button variant="outline" className="w-1/2" onClick={() => {}} disabled={isSubmitting}>
                     Save Draft
                   </Button>
                 </div>

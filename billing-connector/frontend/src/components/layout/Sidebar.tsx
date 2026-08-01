@@ -1,7 +1,7 @@
 import logoUrl from '../../assets/Picsart_26-07-04_12-25-47-887.png';
-import { Receipt, ShoppingBag, Database } from 'lucide-react';
+import { Receipt, Store, Globe, Database } from 'lucide-react';
 
-export type PageType = 'billing' | 'orders' | 'backup';
+export type PageType = 'billing' | 'offline-orders' | 'website-orders' | 'backup';
 
 interface SidebarProps {
   activePage: PageType;
@@ -11,7 +11,8 @@ interface SidebarProps {
 export function Sidebar({ activePage, onNavigate }: SidebarProps) {
   const navItems: { id: PageType; label: string; icon: React.ElementType }[] = [
     { id: 'billing', label: 'Billing', icon: Receipt },
-    { id: 'orders', label: 'Orders', icon: ShoppingBag },
+    { id: 'offline-orders', label: 'Offline Orders', icon: Store },
+    { id: 'website-orders', label: 'Website Orders', icon: Globe },
     { id: 'backup', label: 'Backup', icon: Database },
   ];
 

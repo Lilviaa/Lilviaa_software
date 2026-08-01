@@ -1,112 +1,69 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Card } from "../ui/Card";
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "../ui/Table";
 import { Button } from "../ui/Button";
 import { Drawer } from "../ui/Drawer";
 import { EmptyState } from "../ui/EmptyState";
-import { FileText, Eye, Printer, CheckCircle } from "lucide-react";
+import { FileText, Eye, Printer } from "lucide-react";
+import { fetchOrders } from "../../lib/api";
 
-export interface Order {
-  id: string;
-  orderId: string;
-  customerName: string;
-  phone: string;
-  shippingAddress: string;
-  amount: number;
-  paymentStatus: "Paid" | "Pending" | "Failed";
-  orderStatus: "Processing" | "Shipped" | "Delivered" | "Completed";
-  date: string;
-  items: Array<{
-    name: string;
-    size: string;
-    quantity: number;
-    price: number;
-  }>;
+interface OrdersPageProps {
+  defaultFilter?: "all" | "offline" | "online";
 }
 
-const MOCK_ORDERS: Order[] = [
-  {
-    id: "o1",
-    orderId: "#ORD-1001",
-    customerName: "Aarav Sharma",
-    phone: "+91 98765 43210",
-    shippingAddress: "123, MG Road, Indiranagar, Bangalore, 560038",
-    amount: 2498,
-    paymentStatus: "Paid",
-    orderStatus: "Processing",
-    date: new Date().toISOString(),
-    items: [
-      { name: "Premium Blue Kurta", size: "L", quantity: 1, price: 1499 },
-      { name: "White Cotton Shirt", size: "M", quantity: 1, price: 999 }
-    ]
-  },
-  {
-    id: "o2",
-    orderId: "#ORD-1002",
-    customerName: "Priya Patel",
-    phone: "+91 87654 32109",
-    shippingAddress: "45, Linking Road, Bandra West, Mumbai, 400050",
-    amount: 1999,
-    paymentStatus: "Pending",
-    orderStatus: "Processing",
-    date: new Date(Date.now() - 86400000).toISOString(),
-    items: [
-      { name: "Floral Summer Dress", size: "S", quantity: 1, price: 1999 }
-    ]
-  },
-  {
-    id: "o3",
-    orderId: "#ORD-1003",
-    customerName: "Rohan Desai",
-    phone: "+91 76543 21098",
-    shippingAddress: "12, Park Street, Kolkata, 700016",
-    amount: 4297,
-    paymentStatus: "Paid",
-    orderStatus: "Shipped",
-    date: new Date(Date.now() - 172800000).toISOString(),
-    items: [
-      { name: "Classic Blue Jeans", size: "32", quantity: 2, price: 1299 },
-      { name: "Grey Wool Sweater", size: "M", quantity: 1, price: 1699 }
-    ]
-  }
-];
-
-export function OrdersPage() {
-  const [orders, setOrders] = useState<Order[]>(MOCK_ORDERS);
+export function OrdersPage({ defaultFilter = "all" }: OrdersPageProps) {
+  const [orders, setOrders] = useState<any[]>([]);
+  const [filter, setFilter] = useState<"all" | "offline" | "online">(defaultFilter);
+  const [loading, setLoading] = useState(true);
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
-  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+  const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
-  // Filter orders to only show Paid & Processing
-  const displayOrders = orders.filter(
-    (o) => o.paymentStatus === "Paid" && o.orderStatus === "Processing"
-  );
+  // When sidebar link is clicked, defaultFilter changes, so we update the local filter state
+  useEffect(() => {
+    setFilter(defaultFilter);
+  }, [defaultFilter]);
 
-  const handlePreview = (order: Order) => {
+  useEffect(() => {
+    loadOrders();
+  }, [filter]);
+
+  const loadOrders = async () => {
+    setLoading(true);
+    try {
+      const data = await fetchOrders(filter === "all" ? undefined : filter);
+      setOrders(data);
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const displayOrders = orders; // We already filtered on the backend
+
+  const handlePreview = (order: any) => {
     setSelectedOrder(order);
     setIsDrawerOpen(true);
   };
 
   const handlePrint = (orderIdsToPrint: string[]) => {
-    // Simulating "Printing" and moving them out of "Processing" state by removing from our local mock state
-    setOrders(orders.filter((o) => !orderIdsToPrint.includes(o.id)));
-    setSelectedOrderIds(selectedOrderIds.filter((id) => !orderIdsToPrint.includes(id)));
-    if (isDrawerOpen) {
-      setIsDrawerOpen(false);
-    }
+    // Printing logic stays a stub
+    console.log("Printing orders:", orderIdsToPrint);
+    if (isDrawerOpen) setIsDrawerOpen(false);
   };
 
   const toggleSelectAll = () => {
     if (selectedOrderIds.length === displayOrders.length && displayOrders.length > 0) {
       setSelectedOrderIds([]);
     } else {
-      setSelectedOrderIds(displayOrders.map(o => o.id));
+      setSelectedOrderIds(displayOrders.map((o) => o.id));
     }
   };
 
   const toggleSelectOrder = (id: string) => {
     if (selectedOrderIds.includes(id)) {
-      setSelectedOrderIds(selectedOrderIds.filter(orderId => orderId !== id));
+      setSelectedOrderIds(selectedOrderIds.filter((orderId) => orderId !== id));
     } else {
       setSelectedOrderIds([...selectedOrderIds, id]);
     }
@@ -114,22 +71,41 @@ export function OrdersPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="mb-8 flex items-center justify-between">
-        <h1 className="text-3xl font-serif font-bold text-cocoa">Website Orders</h1>
+      <div className="mb-4 flex items-center justify-between">
+        <h1 className="text-3xl font-serif font-bold text-cocoa">Orders</h1>
         {selectedOrderIds.length > 0 && (
           <Button onClick={() => handlePrint(selectedOrderIds)}>
             <Printer className="mr-2 h-4 w-4" /> Print Selected ({selectedOrderIds.length})
           </Button>
         )}
       </div>
+      
+      {/* Segmented Control for Tabs */}
+      <div className="mb-6 flex space-x-2 bg-sand/30 p-1 rounded-xl w-fit">
+        {(["all", "offline", "online"] as const).map(tab => (
+          <button
+            key={tab}
+            onClick={() => setFilter(tab)}
+            className={`px-4 py-2 rounded-lg text-sm font-semibold capitalize transition-all ${
+              filter === tab ? "bg-white text-cocoa shadow-sm" : "text-cocoa/60 hover:text-cocoa hover:bg-white/50"
+            }`}
+          >
+            {tab} Orders
+          </button>
+        ))}
+      </div>
 
       <Card className="flex-1 flex flex-col overflow-hidden">
-        {displayOrders.length === 0 ? (
+        {loading ? (
+          <div className="flex h-full items-center justify-center text-cocoa/50 font-semibold">
+            Loading orders...
+          </div>
+        ) : displayOrders.length === 0 ? (
           <div className="flex h-full items-center justify-center">
             <EmptyState 
               icon={<FileText className="h-8 w-8" />}
-              title="No Orders to Print"
-              description="There are currently no paid and processing orders available."
+              title="No Orders Found"
+              description={`There are currently no ${filter === 'all' ? '' : filter + ' '}orders.`}
             />
           </div>
         ) : (
@@ -147,16 +123,18 @@ export function OrdersPage() {
                   </TableHead>
                   <TableHead>Order ID</TableHead>
                   <TableHead>Customer</TableHead>
-                  <TableHead>Phone</TableHead>
                   <TableHead>Amount</TableHead>
                   <TableHead>Payment</TableHead>
+                  <TableHead>Source</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Date</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {displayOrders.map(order => (
+                {displayOrders.map((order) => {
+                  const isOffline = order.order_source === 'offline';
+                  return (
                   <TableRow key={order.id}>
                     <TableCell>
                       <input 
@@ -166,40 +144,39 @@ export function OrdersPage() {
                         onChange={() => toggleSelectOrder(order.id)}
                       />
                     </TableCell>
-                    <TableCell className="font-semibold">{order.orderId}</TableCell>
-                    <TableCell>{order.customerName}</TableCell>
-                    <TableCell>{order.phone}</TableCell>
-                    <TableCell className="font-semibold">₹{order.amount.toFixed(2)}</TableCell>
+                    <TableCell className="font-mono text-xs" title={order.id}>
+                      {order.id.split('-')[0]}...
+                    </TableCell>
                     <TableCell>
-                      <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                        order.paymentStatus === 'Paid' ? 'bg-green-100 text-green-800' : 
-                        order.paymentStatus === 'Pending' ? 'bg-yellow-100 text-yellow-800' : 
-                        'bg-red-100 text-red-800'
+                      <div className="flex flex-col">
+                        <span className="font-medium">{order.offline_customer_name || 'Online Customer'}</span>
+                        {order.offline_customer_phone && <span className="text-xs text-cocoa/70">{order.offline_customer_phone}</span>}
+                      </div>
+                    </TableCell>
+                    <TableCell className="font-semibold">₹{order.total_amount.toFixed(2)}</TableCell>
+                    <TableCell className="uppercase text-xs font-semibold">{order.payment_method}</TableCell>
+                    <TableCell>
+                      <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                        isOffline ? 'bg-gray-100 text-gray-700 border border-gray-200' : 'bg-primary/10 text-primary border border-primary/20'
                       }`}>
-                        {order.paymentStatus}
+                        {isOffline ? 'Offline' : 'Website'}
                       </span>
                     </TableCell>
                     <TableCell>
-                      <span className="inline-flex items-center rounded-full bg-sand px-2.5 py-0.5 text-xs font-medium text-cocoa">
-                        {order.orderStatus}
+                      <span className="inline-flex items-center rounded-full bg-sand px-2.5 py-0.5 text-xs font-medium text-cocoa capitalize">
+                        {order.status}
                       </span>
                     </TableCell>
-                    <TableCell className="text-cocoa/70">{new Date(order.date).toLocaleDateString()}</TableCell>
+                    <TableCell className="text-cocoa/70">{new Date(order.created_at).toLocaleDateString()}</TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-2">
                         <Button variant="ghost" size="sm" onClick={() => handlePreview(order)}>
                           <Eye className="h-4 w-4" />
                         </Button>
-                        <Button variant="ghost" size="sm" onClick={() => handlePrint([order.id])}>
-                          <Printer className="h-4 w-4" />
-                        </Button>
-                        <Button variant="ghost" size="sm" className="text-primary hover:text-primary" onClick={() => handlePrint([order.id])}>
-                          <CheckCircle className="h-4 w-4" />
-                        </Button>
                       </div>
                     </TableCell>
                   </TableRow>
-                ))}
+                )})}
               </TableBody>
             </Table>
           </div>
@@ -213,20 +190,25 @@ export function OrdersPage() {
       >
         {selectedOrder && (
           <div className="flex flex-col gap-6">
-            {/* Customer Info */}
+            <div className="flex justify-between items-center bg-sand/20 p-4 rounded-xl">
+              <div>
+                <p className="text-xs uppercase font-bold text-cocoa/50">Order Source</p>
+                <p className={`font-bold ${selectedOrder.order_source === 'offline' ? 'text-gray-700' : 'text-primary'}`}>
+                  {selectedOrder.order_source === 'offline' ? 'Offline POS' : 'Website Online'}
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="text-xs uppercase font-bold text-cocoa/50">Date</p>
+                <p className="font-semibold text-sm">{new Date(selectedOrder.created_at).toLocaleString()}</p>
+              </div>
+            </div>
+            
             <div className="flex flex-col gap-2 rounded-2xl bg-cream p-4 border border-sand">
               <h3 className="font-semibold text-sm uppercase tracking-wider text-cocoa/50">Customer</h3>
-              <p className="font-medium">{selectedOrder.customerName}</p>
-              <p className="text-sm">{selectedOrder.phone}</p>
+              <p className="font-medium">{selectedOrder.offline_customer_name || 'Online Customer'}</p>
+              {selectedOrder.offline_customer_phone && <p className="text-sm">{selectedOrder.offline_customer_phone}</p>}
             </div>
 
-            {/* Shipping Info */}
-            <div className="flex flex-col gap-2 rounded-2xl bg-cream p-4 border border-sand">
-              <h3 className="font-semibold text-sm uppercase tracking-wider text-cocoa/50">Shipping Address</h3>
-              <p className="text-sm whitespace-pre-wrap">{selectedOrder.shippingAddress}</p>
-            </div>
-
-            {/* Product List */}
             <div className="flex flex-col gap-2">
               <h3 className="font-semibold text-sm uppercase tracking-wider text-cocoa/50">Items</h3>
               <div className="rounded-2xl border border-sand overflow-hidden">
@@ -235,18 +217,18 @@ export function OrdersPage() {
                     <TableRow>
                       <TableHead>Item</TableHead>
                       <TableHead>Qty</TableHead>
-                      <TableHead className="text-right">Price</TableHead>
+                      <TableHead className="text-right">Total</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {selectedOrder.items.map((item, i) => (
-                      <TableRow key={i}>
+                    {selectedOrder.order_items?.map((item: any) => (
+                      <TableRow key={item.id}>
                         <TableCell>
-                          <p className="font-medium text-sm">{item.name}</p>
-                          <p className="text-xs text-cocoa/50">Size: {item.size}</p>
+                          <p className="font-medium text-sm">{item.product_variants?.products?.name || 'Unknown Product'}</p>
+                          <p className="text-xs text-cocoa/50">Size: {item.product_variants?.size} | SKU: {item.product_variants?.sku}</p>
                         </TableCell>
                         <TableCell className="text-sm">{item.quantity}</TableCell>
-                        <TableCell className="text-right text-sm font-semibold">₹{item.price.toFixed(2)}</TableCell>
+                        <TableCell className="text-right text-sm font-semibold">₹{item.total_price.toFixed(2)}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -254,28 +236,20 @@ export function OrdersPage() {
               </div>
             </div>
 
-            {/* Payment Info */}
             <div className="flex flex-col gap-2 rounded-2xl bg-cream p-4 border border-sand">
               <div className="flex justify-between items-center">
                 <h3 className="font-semibold text-sm uppercase tracking-wider text-cocoa/50">Total Amount</h3>
-                <span className="text-xl font-bold text-primary">₹{selectedOrder.amount.toFixed(2)}</span>
+                <span className="text-xl font-bold text-primary">₹{selectedOrder.total_amount.toFixed(2)}</span>
               </div>
               <div className="flex justify-between items-center mt-2">
-                <span className="text-sm">Payment Status</span>
-                <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                  selectedOrder.paymentStatus === 'Paid' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'
-                }`}>
-                  {selectedOrder.paymentStatus}
-                </span>
+                <span className="text-sm font-semibold">Payment</span>
+                <span className="uppercase text-xs font-bold text-cocoa/80">{selectedOrder.payment_method}</span>
               </div>
             </div>
 
             <div className="flex flex-col gap-3 mt-4">
               <Button className="w-full" onClick={() => handlePrint([selectedOrder.id])}>
                 <Printer className="mr-2 h-4 w-4" /> Print Invoice
-              </Button>
-              <Button variant="outline" className="w-full" onClick={() => handlePrint([selectedOrder.id])}>
-                <CheckCircle className="mr-2 h-4 w-4" /> Mark Completed
               </Button>
             </div>
           </div>

@@ -1,0 +1,35 @@
+from pydantic import BaseModel, Field
+from typing import Optional, List
+from datetime import datetime
+from uuid import UUID
+
+class CustomerCreateUpdate(BaseModel):
+    phone: str
+    name: str
+    address: Optional[str] = None
+    gst: Optional[str] = None
+
+class CustomerResponse(CustomerCreateUpdate):
+    id: UUID
+    created_at: datetime
+    updated_at: datetime
+
+class OfflineOrderItem(BaseModel):
+    product_variant_id: UUID
+    quantity: int
+    unit_price: float
+    total_price: float
+
+class OfflineOrderCreate(BaseModel):
+    offline_customer_name: str
+    offline_customer_phone: str
+    total_amount: float
+    payment_method: str = Field(pattern="^(upi|card|netbanking|cod|cash)$")
+    cashier_id: Optional[str] = None
+    items: List[OfflineOrderItem]
+
+class OrderResponse(BaseModel):
+    order_id: UUID
+
+class OnlineOrderPollRequest(BaseModel):
+    last_checked_at: datetime

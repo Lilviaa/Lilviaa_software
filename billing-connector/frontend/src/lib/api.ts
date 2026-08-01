@@ -1,0 +1,86 @@
+const API_BASE = "http://127.0.0.1:8001/api";
+
+export interface ApiVariant {
+  id: string;
+  product_id: string;
+  size: string;
+  sku: string;
+  stock: number;
+  price_override: number | null;
+}
+
+export interface ApiProduct {
+  id: string;
+  name: string;
+  slug: string;
+  base_price: number;
+  sale_price: number | null;
+  product_variants: ApiVariant[];
+}
+
+export interface ApiCustomer {
+  id?: string;
+  phone: string;
+  name: string;
+  address?: string;
+  gst?: string;
+}
+
+export interface OfflineOrderItemPayload {
+  product_variant_id: string;
+  quantity: number;
+  unit_price: number;
+  total_price: number;
+}
+
+export interface OfflineOrderPayload {
+  offline_customer_name: string;
+  offline_customer_phone: string;
+  total_amount: number;
+  payment_method: string;
+  cashier_id?: string;
+  items: OfflineOrderItemPayload[];
+}
+
+export async function fetchCustomer(phone: string): Promise<ApiCustomer | null> {
+  const res = await fetch(`${API_BASE}/customers/${phone}`);
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error("Failed to fetch customer");
+  return res.json();
+}
+
+export async function upsertCustomer(customer: ApiCustomer): Promise<ApiCustomer> {
+  const res = await fetch(`${API_BASE}/customers/`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(customer),
+  });
+  if (!res.ok) throw new Error("Failed to upsert customer");
+  return res.json();
+}
+
+export async function searchProducts(query: string): Promise<ApiProduct[]> {
+  const res = await fetch(`${API_BASE}/products/search?query=${encodeURIComponent(query)}`);
+  if (!res.ok) throw new Error("Failed to fetch products");
+  return res.json();
+}
+
+export async function createOfflineOrder(order: OfflineOrderPayload): Promise<{order_id: string}> {
+  const res = await fetch(`${API_BASE}/orders/offline`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(order),
+  });
+  if (!res.ok) {
+    const error = await res.json();
+    throw new Error(error.detail || "Failed to create order");
+  }
+  return res.json();
+}
+
+export async function fetchOrders(source?: "online" | "offline"): Promise<any[]> {
+  const url = source ? `${API_BASE}/orders/?source=${source}` : `${API_BASE}/orders/`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("Failed to fetch orders");
+  return res.json();
+}

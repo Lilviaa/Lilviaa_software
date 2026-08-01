@@ -1,0 +1,55 @@
+from fastapi import APIRouter, HTTPException
+from database import supabase
+from models import OfflineOrderCreate, OrderResponse
+from datetime import datetime
+
+router = APIRouter(prefix="/api/orders", tags=["orders"])
+
+@router.get("/")
+async def get_orders(source: str = None):
+    req = supabase.table("orders").select("*, order_items(*, product_variants(*, products(name)))").order("created_at", desc=True)
+    if source in ["online", "offline"]:
+        req = req.eq("order_source", source)
+    
+    response = req.execute()
+    return response.data
+
+@router.post("/offline", response_model=OrderResponse)
+async def create_offline_order(order: OfflineOrderCreate):
+    # Call the RPC function for atomic stock deduction and order creation
+    try:
+        rpc_payload = {
+            "p_offline_customer_name": order.offline_customer_name,
+            "p_offline_customer_phone": order.offline_customer_phone,
+            "p_total_amount": order.total_amount,
+            "p_payment_method": order.payment_method,
+            "p_cashier_id": order.cashier_id,
+            "p_items": [item.model_dump() for item in order.items]
+        }
+        
+        response = supabase.rpc("create_offline_order", rpc_payload).execute()
+        
+        # response.data contains the UUID returned by the RPC
+        return OrderResponse(order_id=response.data)
+    except Exception as e:
+        # The RPC raises exceptions for insufficient stock or variant not found
+        raise HTTPException(status_code=400, detail=str(e))
+
+@router.get("/online/poll")
+async def poll_online_orders(last_checked_at: str):
+    """
+    Poll for new online orders created after last_checked_at.
+    Frontend should pass the ISO timestamp of the last successful poll.
+    """
+    try:
+        # Ensure it's a valid timestamp string format if needed, but Supabase handles ISO strings
+        response = supabase.table("orders") \
+            .select("*, order_items(*, product_variants(*, products(name)))") \
+            .eq("order_source", "online") \
+            .gt("created_at", last_checked_at) \
+            .order("created_at", desc=False) \
+            .execute()
+            
+        return response.data
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))

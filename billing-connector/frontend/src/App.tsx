@@ -11,7 +11,8 @@ function App() {
   return (
     <AppShell activePage={activePage} onNavigate={setActivePage}>
       {activePage === 'billing' && <BillingPage />}
-      {activePage === 'orders' && <OrdersPage />}
+      {activePage === 'offline-orders' && <OrdersPage defaultFilter="offline" />}
+      {activePage === 'website-orders' && <OrdersPage defaultFilter="online" />}
       {activePage === 'backup' && <BackupPage />}
     </AppShell>
   );
