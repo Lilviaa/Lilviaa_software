@@ -37,6 +37,13 @@ export interface OfflineOrderPayload {
   offline_customer_name: string;
   offline_customer_phone: string;
   total_amount: number;
+  subtotal: number;
+  discount_amount: number;
+  taxable_amount: number;
+  shipping_amount: number;
+  gst_percentage: number;
+  gst_amount: number;
+  grand_total: number;
   payment_method: string;
   cashier_id?: string;
   items: OfflineOrderItemPayload[];
@@ -73,7 +80,15 @@ export async function createOfflineOrder(order: OfflineOrderPayload): Promise<{o
   });
   if (!res.ok) {
     const error = await res.json();
-    throw new Error(error.detail || "Failed to create order");
+    let errorMessage = "Failed to create order";
+    if (error.detail) {
+      if (Array.isArray(error.detail)) {
+        errorMessage = error.detail.map((e: any) => `${e.loc.join('.')}: ${e.msg}`).join(', ');
+      } else {
+        errorMessage = error.detail;
+      }
+    }
+    throw new Error(errorMessage);
   }
   return res.json();
 }

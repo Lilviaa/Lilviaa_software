@@ -179,6 +179,13 @@ export function BillingPage() {
         offline_customer_name: customer.name,
         offline_customer_phone: customer.phone,
         total_amount: grandTotal,
+        subtotal: subtotal,
+        discount_amount: discount,
+        taxable_amount: subtotal - discount,
+        shipping_amount: 0, // POS doesn't have shipping
+        gst_percentage: 18, // Example 18% GST
+        gst_amount: gst,
+        grand_total: grandTotal,
         payment_method: paymentMethod,
         items: items.map(i => ({
           product_variant_id: i.variant_id,
