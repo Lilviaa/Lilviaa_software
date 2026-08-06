@@ -84,3 +84,9 @@ export async function fetchOrders(source?: "online" | "offline"): Promise<any[]>
   if (!res.ok) throw new Error("Failed to fetch orders");
   return res.json();
 }
+
+export async function fetchCompanySettings(): Promise<any> {
+  const res = await fetch(`${API_BASE}/company-settings/`);
+  if (!res.ok) throw new Error("Failed to fetch company settings");
+  return res.json();
+}

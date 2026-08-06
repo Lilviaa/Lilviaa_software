@@ -1,59 +1,285 @@
-import { Bill } from '../../types/bill';
+import { useEffect, useState } from "react";
+import { UserCircle, Truck } from "lucide-react";
+import { fetchCompanySettings } from "../../lib/api";
 
-interface PrintSheetA4Props {
-  bills: Bill[];
-  is4Up: boolean;
+// We'll define a local formatINR function
+function formatINR(amount: number) {
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+  }).format(amount);
 }
 
-export function PrintSheetA4({ bills, is4Up }: PrintSheetA4Props) {
+// Fallback image for logo
+const FALLBACK_LOGO = "https://raw.githubusercontent.com/lucide-icons/lucide/main/icons/image.svg";
+
+interface PrintSheetA4Props {
+  bills: any[];
+  is4Up: boolean; // We will ignore is4Up since user specifically asked for A4 one-page layout
+}
+
+export function PrintSheetA4({ bills }: PrintSheetA4Props) {
+  const [companyDetails, setCompanyDetails] = useState<any>(null);
+
+  useEffect(() => {
+    fetchCompanySettings().then(setCompanyDetails).catch(console.error);
+  }, []);
+
   if (bills.length === 0) return null;
 
-  // Split bills into chunks of 4 if 4-up, or chunks of 1 if 1-up
-  const chunkSize = is4Up ? 4 : 1;
-  const pages = [];
-  for (let i = 0; i < bills.length; i += chunkSize) {
-    pages.push(bills.slice(i, i + chunkSize));
-  }
-
   return (
-    <div className="print-area">
-      {pages.map((pageBills, pageIndex) => (
-        <div key={pageIndex} className={is4Up ? 'print-sheet-4up' : 'print-sheet-1up'}>
-          {pageBills.map((bill) => (
-            <div key={bill.id} className="print-quadrant">
-              <h2 style={{ fontSize: 18, borderBottom: '1px solid #ccc', paddingBottom: 8, marginBottom: 12 }}>
-                Invoice: {bill.id.split('-')[0]}
-              </h2>
-              <p style={{ margin: '4px 0', fontSize: 12 }}><strong>Date:</strong> {new Date(bill.received_at).toLocaleDateString()}</p>
-              <p style={{ margin: '4px 0', fontSize: 12 }}><strong>Customer:</strong> {bill.customer_name}</p>
-              <p style={{ margin: '4px 0 16px 0', fontSize: 12 }}><strong>Phone:</strong> {bill.customer_phone || 'N/A'}</p>
-              
-              <table style={{ fontSize: 12, marginBottom: 16 }}>
-                <thead>
-                  <tr>
-                    <th style={{ padding: '4px 0' }}>Item</th>
-                    <th style={{ padding: '4px 0' }}>Qty</th>
-                    <th style={{ padding: '4px 0' }}>Price</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {bill.items.map((item, i) => (
-                    <tr key={i}>
-                      <td style={{ padding: '4px 0' }}>{item.name}</td>
-                      <td style={{ padding: '4px 0' }}>{item.qty}</td>
-                      <td style={{ padding: '4px 0' }}>{item.price}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+    <div className="print-area font-['Nunito',sans-serif]">
+      {bills.map((order, index) => {
+        // Format Order ID and Invoice Number based on UUID
+        const rawOrderId = order.id;
+        const numericHash = parseInt(rawOrderId.replace(/-/g, "").substring(0, 6), 16)
+          .toString()
+          .padStart(6, "0");
+        const invoiceNumber = `INV-LV-${numericHash}`;
+        const formattedOrderId = `ORD-LV-${numericHash}`;
+        const orderDate = new Date(order.created_at).toLocaleDateString("en-GB", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+        });
 
-              <div style={{ textAlign: 'right', fontWeight: 'bold', fontSize: 14 }}>
-                Total: {new Intl.NumberFormat('en-IN', { style: 'currency', currency: bill.currency || 'INR' }).format(bill.total_amount)}
+        const shippingAddress = order.addresses || {};
+        const billingAddress = shippingAddress;
+
+        const paymentTransaction = order.payment_transactions?.[0] || {};
+        const paymentStatus =
+          paymentTransaction.status === "successful" ? "Paid" : order.status === "delivered" ? "Paid" : "Pending";
+
+        let paymentMethodLabel = order.payment_method || "Offline";
+        if (order.payment_method === "cod") {
+          paymentMethodLabel = "Cash on Delivery";
+        } else if (order.payment_method === "upi") {
+          paymentMethodLabel = "UPI";
+        } else if (order.payment_method === "card") {
+          paymentMethodLabel = "Card";
+        } else if (order.payment_method === "cash") {
+          paymentMethodLabel = "Cash";
+        } else if (order.payment_method === "netbanking") {
+          paymentMethodLabel = "Net Banking";
+        }
+
+        const shippingMethod = "DTDC";
+        const items = order.order_items || [];
+
+        // STRICT REQUIREMENT: Only read values, no calculations inside the invoice
+        const subtotal = order.subtotal || 0;
+        const discount = order.discount_amount || 0;
+        const taxableAmount = order.taxable_amount || 0;
+        const gstAmount = order.gst_amount || 0;
+        const gstPercentage = order.gst_percentage || 0;
+        const shipping = order.shipping_amount || 0;
+        // Use total_amount if grand_total is not present (backward compatibility)
+        const grandTotal = order.grand_total !== undefined ? order.grand_total : order.total_amount;
+
+        return (
+          <div
+            key={order.id}
+            className="w-[210mm] min-h-[297mm] bg-[#FFFDF8] p-8 text-[#5C3A21] relative overflow-hidden"
+            style={{ pageBreakAfter: index === bills.length - 1 ? "auto" : "always" }}
+          >
+            {/* HEADER */}
+            <div className="flex justify-between items-start print:break-inside-avoid">
+              <div className="flex flex-col items-start gap-4">
+                {/* Logo */}
+                {companyDetails?.logo_url ? (
+                  <img src={companyDetails.logo_url} alt="Logo" className="w-[180px] h-auto object-contain" />
+                ) : (
+                  <img src={FALLBACK_LOGO} alt="Logo" className="w-[180px] h-auto object-contain" />
+                )}
+
+                {/* Address */}
+                <div className="text-[#5C3A21] text-xs leading-tight">
+                  <div className="font-bold text-sm mb-1">{companyDetails?.company_name || "Lil Viaaa"}</div>
+                  {companyDetails?.address_line && <div>{companyDetails.address_line}</div>}
+                  {(companyDetails?.city || companyDetails?.state) && (
+                    <div>
+                      {[companyDetails?.city, companyDetails?.state].filter(Boolean).join(", ")}
+                      {companyDetails?.pincode ? ` - ${companyDetails.pincode}` : ""}
+                    </div>
+                  )}
+                  {companyDetails?.gst_number && <div className="mt-1 font-bold">GST: {companyDetails.gst_number}</div>}
+                </div>
+              </div>
+              <div className="text-right">
+                <h1 className="text-3xl font-[900] tracking-wider text-[#5C3A21] mb-1">INVOICE</h1>
+                <span className="inline-block bg-[#FF8FA3] text-white px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-widest shadow-sm mb-3">
+                  Offline Billing
+                </span>
+                <div className="grid grid-cols-[auto_auto] gap-x-4 gap-y-1 text-xs text-left w-max ml-auto items-center">
+                  <span className="text-[#8C6D56]">Invoice No.</span>
+                  <span className="font-bold text-red-500">: {invoiceNumber}</span>
+
+                  <span className="text-[#8C6D56]">Order ID</span>
+                  <span className="font-bold">: {formattedOrderId}</span>
+
+                  <span className="text-[#8C6D56]">Order Date</span>
+                  <span className="font-bold">: {orderDate}</span>
+
+                  <span className="text-[#8C6D56]">Cashier</span>
+                  <span className="font-bold">: {order.cashier_id || 'Staff'}</span>
+                </div>
               </div>
             </div>
-          ))}
-        </div>
-      ))}
+
+            <div className="w-full h-px bg-[#F4EBE1] my-4 print:break-inside-avoid" />
+
+            {/* ADDRESSES */}
+            <div className="grid grid-cols-2 gap-8 print:break-inside-avoid">
+              {/* Bill To */}
+              <div>
+                <div className="flex items-center gap-1.5 text-[#FF8FA3] mb-2">
+                  <div className="bg-[#FF8FA3] text-white p-1 rounded-full flex items-center justify-center">
+                    <UserCircle className="h-3 w-3" />
+                  </div>
+                  <h2 className="font-extrabold text-xs uppercase tracking-wider text-[#5C3A21]">CUSTOMER DETAILS</h2>
+                </div>
+                <div className="font-extrabold text-sm mb-1">
+                  {billingAddress.full_name || order.offline_customer_name || "Customer"}
+                </div>
+                <div className="text-[#5C3A21] leading-tight text-xs">
+                  {billingAddress.phone || order.offline_customer_phone}
+                  <br />
+                  {billingAddress.address && (
+                    <>
+                      {billingAddress.address},<br />
+                    </>
+                  )}
+                  {billingAddress.city && (
+                    <>
+                      {billingAddress.city}, {billingAddress.state} - {billingAddress.zip}
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* Format Info */}
+              <div>
+                <div className="flex items-center gap-1.5 text-[#FF8FA3] mb-2">
+                  <div className="bg-[#FF8FA3] text-white p-1 rounded-full flex items-center justify-center">
+                    <Truck className="h-3 w-3" />
+                  </div>
+                  <h2 className="font-extrabold text-xs uppercase tracking-wider text-[#5C3A21]">INVOICE FORMAT</h2>
+                </div>
+                <div className="font-extrabold text-sm mb-1">Format: A4 (Single Copy)</div>
+              </div>
+            </div>
+
+            {/* COMPACT STATUS ROW */}
+            <div className="mt-4 bg-[#FCF8F2] border border-[#F4EBE1] rounded-lg p-4 grid grid-cols-3 gap-4 text-xs text-center print:break-inside-avoid">
+              <div>
+                <strong className="text-[#8C6D56] uppercase tracking-wide text-[10px] block mb-1">Payment Method</strong>
+                <span className="font-bold">{paymentMethodLabel}</span>
+              </div>
+              <div>
+                <strong className="text-[#8C6D56] uppercase tracking-wide text-[10px] block mb-1">Payment Status</strong>
+                <span className={`font-bold ${paymentStatus === "Paid" ? "text-[#1E8A53]" : "text-[#856404]"}`}>
+                  {paymentStatus}
+                </span>
+              </div>
+              <div>
+                <strong className="text-[#8C6D56] uppercase tracking-wide text-[10px] block mb-1">Type</strong>
+                <span className="font-bold">Retail POS</span>
+              </div>
+            </div>
+
+            {/* ITEMS TABLE */}
+            <div className="mt-5 border-t border-[#8C6D56]/20 pt-4">
+              <table className="w-full text-left text-[#5C3A21] text-xs rounded-xl overflow-hidden border border-[#F4EBE1]">
+                <thead className="bg-[#FCEAE8] font-extrabold uppercase tracking-wider">
+                  <tr>
+                    <th className="py-2 px-3 text-[#5C3A21] w-8">#</th>
+                    <th className="py-2 px-3 text-[#5C3A21]">PRODUCT</th>
+                    <th className="py-2 px-3 text-[#5C3A21] text-center w-16">SIZE</th>
+                    <th className="py-2 px-3 text-[#5C3A21] text-center w-16">QTY</th>
+                    <th className="py-2 px-3 text-[#5C3A21] text-right w-24">UNIT PRICE</th>
+                    <th className="py-2 px-3 text-[#5C3A21] text-right w-24">TOTAL</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-dashed divide-[#F4EBE1]">
+                  {items.map((item: any, idx: number) => {
+                    const product = item.product_variants?.products || {};
+                    const variant = item.product_variants || {};
+                    return (
+                      <tr key={item.id} className="bg-[#FCF8F2] print:break-inside-avoid">
+                        <td className="py-2 px-3 font-semibold">{idx + 1}</td>
+                        <td className="py-2 px-3">
+                          <div className="font-bold">{product.name || item.name || "Unknown Product"}</div>
+                          <div className="text-[#8C6D56] text-[10px] mt-0.5">SKU: {variant.sku || "N/A"}</div>
+                        </td>
+                        <td className="py-2 px-3 text-center font-medium">{variant.size || "N/A"}</td>
+                        <td className="py-2 px-3 text-center font-medium">{item.quantity || item.qty}</td>
+                        <td className="py-2 px-3 text-right font-medium">{formatINR(item.unit_price || item.price)}</td>
+                        <td className="py-2 px-3 text-right font-bold">
+                          {formatINR(item.total_price || (item.qty * item.price))}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* SUMMARY SECTION */}
+            <div className="flex gap-6 mt-6 print:break-inside-avoid">
+              <div className="flex-1 bg-[#FCF8F2] border border-[#F4EBE1] rounded-xl p-4 flex flex-col items-center justify-center text-center">
+                <h3 className="font-bold mb-1 text-[#8C6D56]">NOTES</h3>
+                <p className="text-xs text-[#5C3A21] leading-relaxed">
+                  Thank you for shopping with Lil Viaaa!
+                  <br />
+                  We truly appreciate your support.
+                </p>
+              </div>
+
+              <div className="w-[280px] bg-[#FCF8F2] border border-[#F4EBE1] rounded-xl p-4 text-xs">
+                <div className="space-y-2 mb-3">
+                  <div className="flex justify-between">
+                    <span className="text-[#8C6D56]">Subtotal</span>
+                    <span className="font-semibold">{formatINR(subtotal)}</span>
+                  </div>
+                  {discount > 0 && (
+                    <div className="flex justify-between text-[#FF8FA3]">
+                      <span>Discount</span>
+                      <span className="font-semibold">- {formatINR(discount)}</span>
+                    </div>
+                  )}
+                  {shipping > 0 && (
+                    <div className="flex justify-between">
+                      <span className="text-[#8C6D56]">Shipping</span>
+                      <span className="font-semibold">{formatINR(shipping)}</span>
+                    </div>
+                  )}
+                  <div className="flex justify-between">
+                    <span className="text-[#8C6D56]">GST ({gstPercentage}%)</span>
+                    <span className="font-semibold">{formatINR(gstAmount)}</span>
+                  </div>
+                </div>
+                <div className="pt-2 border-t border-[#F4EBE1] flex justify-between items-center">
+                  <span className="font-extrabold uppercase text-[#5C3A21] text-sm">Grand Total</span>
+                  <span className="font-extrabold text-[#FF8FA3] text-lg">{formatINR(grandTotal)}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* THANK YOU / FOOTER */}
+            <div className="mt-8 pt-8 border-t border-[#F4EBE1] text-center print:break-inside-avoid">
+              <div className="text-xl font-['Fraunces',serif] italic text-[#FF8FA3] mb-1 flex items-center justify-center gap-2">
+                Thank You!
+              </div>
+              <p className="text-[#8C6D56] text-xs">We hope to see you again!</p>
+            </div>
+            
+            {/* Watermark footer */}
+            <div className="absolute bottom-4 left-0 right-0 text-center text-[10px] text-[#8C6D56] opacity-60">
+              Designed & Developed by ARCVEX | www.arcvex.in
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }

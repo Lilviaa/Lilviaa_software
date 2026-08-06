@@ -24,6 +24,13 @@ class OfflineOrderCreate(BaseModel):
     offline_customer_name: str
     offline_customer_phone: str
     total_amount: float
+    subtotal: float
+    discount_amount: float
+    taxable_amount: float
+    shipping_amount: float
+    gst_percentage: float
+    gst_amount: float
+    grand_total: float
     payment_method: str = Field(pattern="^(upi|card|netbanking|cod|cash)$")
     cashier_id: Optional[str] = None
     items: List[OfflineOrderItem]

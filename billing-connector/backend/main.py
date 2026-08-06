@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from routers import customers, products, orders
+from routers import customers, products, orders, settings
 
 app = FastAPI(title="Lilviaa Offline Billing Backend")
 
@@ -16,6 +16,7 @@ app.add_middleware(
 app.include_router(customers.router)
 app.include_router(products.router)
 app.include_router(orders.router)
+app.include_router(settings.router)
 
 @app.get("/health")
 async def health_check():
