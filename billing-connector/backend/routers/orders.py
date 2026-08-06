@@ -14,6 +14,11 @@ async def get_orders(source: str = None):
     response = req.execute()
     return response.data
 
+@router.get("/{order_id}")
+async def get_order(order_id: str):
+    response = supabase.table("orders").select("*, order_items(*, product_variants(*, products(name)))").eq("id", order_id).single().execute()
+    return response.data
+
 @router.post("/offline", response_model=OrderResponse)
 async def create_offline_order(order: OfflineOrderCreate):
     # Call the RPC function for atomic stock deduction and order creation
@@ -24,13 +29,23 @@ async def create_offline_order(order: OfflineOrderCreate):
             "p_total_amount": order.total_amount,
             "p_payment_method": order.payment_method,
             "p_cashier_id": order.cashier_id,
-            "p_items": [item.model_dump() for item in order.items]
+            "p_items": [{"product_variant_id": str(item.product_variant_id), "quantity": item.quantity, "unit_price": item.unit_price, "total_price": item.total_price} for item in order.items]
         }
         
         response = supabase.rpc("create_offline_order", rpc_payload).execute()
+        order_id = response.data
         
-        # response.data contains the UUID returned by the RPC
-        return OrderResponse(order_id=response.data)
+        # Update order with the extra financial fields since the RPC doesn't accept them
+        supabase.table("orders").update({
+            "subtotal": order.subtotal,
+            "discount_amount": order.discount_amount,
+            "taxable_amount": order.taxable_amount,
+            "shipping_amount": order.shipping_amount,
+            "gst_percentage": order.gst_percentage,
+            "gst_amount": order.gst_amount,
+        }).eq("id", order_id).execute()
+        
+        return OrderResponse(order_id=order_id)
     except Exception as e:
         # The RPC raises exceptions for insufficient stock or variant not found
         raise HTTPException(status_code=400, detail=str(e))

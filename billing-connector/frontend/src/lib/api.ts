@@ -100,6 +100,12 @@ export async function fetchOrders(source?: "online" | "offline"): Promise<any[]>
   return res.json();
 }
 
+export async function fetchOrderById(orderId: string): Promise<any> {
+  const res = await fetch(`${API_BASE}/orders/${orderId}`);
+  if (!res.ok) throw new Error("Failed to fetch order");
+  return res.json();
+}
+
 export async function fetchCompanySettings(): Promise<any> {
   const res = await fetch(`${API_BASE}/company-settings/`);
   if (!res.ok) throw new Error("Failed to fetch company settings");

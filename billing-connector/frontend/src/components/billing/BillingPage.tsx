@@ -6,7 +6,8 @@ import { Select } from "../ui/Select";
 import { SearchAutocomplete } from "../ui/SearchAutocomplete";
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "../ui/Table";
 import { Trash2 } from "lucide-react";
-import { fetchCustomer, upsertCustomer, searchProducts, createOfflineOrder, ApiProduct } from "../../lib/api";
+import { fetchCustomer, upsertCustomer, searchProducts, createOfflineOrder, fetchOrderById, ApiProduct } from "../../lib/api";
+import { PrintSheetA4 } from "../orders/PrintSheetA4";
 
 export interface BillItem {
   id: string;
@@ -38,6 +39,7 @@ export function BillingPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
+  const [orderToPrint, setOrderToPrint] = useState<any>(null);
 
   const subtotal = items.reduce((sum, item) => sum + item.total, 0);
   const manualDiscountVal = parseFloat(manualDiscountInput) || 0;
@@ -57,6 +59,27 @@ export function BillingPage() {
   useEffect(() => {
     handleSearchChange("");
   }, []);
+
+  useEffect(() => {
+    if (orderToPrint) {
+      const onAfterPrint = () => {
+        setOrderToPrint(null);
+        setSuccessMsg("Order created successfully!");
+        setCustomer({ name: "", phone: "", address: "", gst: "" });
+        setItems([]);
+        setPaymentMethod("");
+        setManualDiscountInput("");
+        setTimeout(() => setSuccessMsg(""), 3000);
+        window.removeEventListener("afterprint", onAfterPrint);
+      };
+      window.addEventListener("afterprint", onAfterPrint);
+      
+      // Wait for DOM to render the invoice before opening print dialog
+      setTimeout(() => {
+        window.print();
+      }, 200);
+    }
+  }, [orderToPrint]);
 
   const handlePhoneBlur = async () => {
     if (!customer.phone || customer.phone.length < 10) return;
@@ -195,17 +218,11 @@ export function BillingPage() {
         }))
       };
 
-      await createOfflineOrder(orderPayload);
+      const res = await createOfflineOrder(orderPayload);
       
-      // Success! Reset form
-      setSuccessMsg("Order created successfully!");
-      setCustomer({ name: "", phone: "", address: "", gst: "" });
-      setItems([]);
-      setPaymentMethod("");
-      setManualDiscountInput("");
-      
-      // Clear success msg after 3s
-      setTimeout(() => setSuccessMsg(""), 3000);
+      // Fetch the newly created order so we can print it
+      const fullOrder = await fetchOrderById(res.order_id);
+      setOrderToPrint(fullOrder);
       
     } catch (e: any) {
       setErrorMsg(e.message || "Failed to complete order.");
@@ -215,9 +232,10 @@ export function BillingPage() {
   };
 
   return (
-    <div className="flex h-full gap-8">
-      {/* LEFT COLUMN: Customer Info & Products */}
-      <div className="flex w-2/3 flex-col gap-6">
+    <>
+      <div className="flex h-full gap-8 print:hidden">
+        {/* LEFT COLUMN: Customer Info & Products */}
+        <div className="flex w-2/3 flex-col gap-6">
         <Card>
           <CardHeader>
             <CardTitle>Customer Information</CardTitle>
@@ -467,6 +485,13 @@ export function BillingPage() {
           </CardContent>
         </Card>
       </div>
-    </div>
+      </div>
+      
+      {orderToPrint && (
+        <div className="hidden print:block absolute inset-0 bg-white z-[9999]">
+          <PrintSheetA4 bills={[orderToPrint]} is4Up={false} />
+        </div>
+      )}
+    </>
   );
 }
