@@ -102,7 +102,10 @@ export function PrintSheetA4({ bills }: PrintSheetA4Props) {
                       {companyDetails?.pincode ? ` - ${companyDetails.pincode}` : ""}
                     </div>
                   )}
-                  {companyDetails?.gst_number && <div className="mt-1 font-bold">GST: {companyDetails.gst_number}</div>}
+                  {companyDetails?.phone_primary && <div className="mt-0.5">Phone: {companyDetails.phone_primary}</div>}
+                  {companyDetails?.business_email && <div>Email: {companyDetails.business_email}</div>}
+                  {companyDetails?.website && <div>{companyDetails.website}</div>}
+                  {companyDetails?.enable_gst && companyDetails?.gst_number && <div className="mt-1 font-bold">GST: {companyDetails.gst_number}</div>}
                 </div>
               </div>
               <div className="text-right">
@@ -156,33 +159,16 @@ export function PrintSheetA4({ bills }: PrintSheetA4Props) {
                   )}
                 </div>
               </div>
-
-              {/* Format Info */}
-              <div>
-                <div className="flex items-center gap-1.5 text-[#FF8FA3] mb-2">
-                  <div className="bg-[#FF8FA3] text-white p-1 rounded-full flex items-center justify-center">
-                    <Truck className="h-3 w-3" />
-                  </div>
-                  <h2 className="font-extrabold text-xs uppercase tracking-wider text-[#5C3A21]">INVOICE FORMAT</h2>
-                </div>
-                <div className="font-extrabold text-sm mb-1">Format: A4 (Single Copy)</div>
-              </div>
             </div>
 
             {/* COMPACT STATUS ROW */}
-            <div className="mt-4 bg-[#FCF8F2] border border-[#F4EBE1] rounded-lg p-4 grid grid-cols-3 gap-4 text-xs text-center print:break-inside-avoid">
+            <div className="mt-4 bg-[#FCF8F2] border border-[#F4EBE1] rounded-lg p-4 grid grid-cols-2 gap-4 text-xs text-center print:break-inside-avoid">
               <div>
                 <strong className="text-[#8C6D56] uppercase tracking-wide text-[10px] block mb-1">Payment Method</strong>
                 <span className="font-bold">{paymentMethodLabel}</span>
               </div>
               <div>
-                <strong className="text-[#8C6D56] uppercase tracking-wide text-[10px] block mb-1">Payment Status</strong>
-                <span className={`font-bold ${paymentStatus === "Paid" ? "text-[#1E8A53]" : "text-[#856404]"}`}>
-                  {paymentStatus}
-                </span>
-              </div>
-              <div>
-                <strong className="text-[#8C6D56] uppercase tracking-wide text-[10px] block mb-1">Type</strong>
+                <strong className="text-[#8C6D56] uppercase tracking-wide text-[10px] block mb-1">Payment Type</strong>
                 <span className="font-bold">Retail POS</span>
               </div>
             </div>
@@ -253,10 +239,12 @@ export function PrintSheetA4({ bills }: PrintSheetA4Props) {
                       <span className="font-semibold">{formatINR(shipping)}</span>
                     </div>
                   )}
-                  <div className="flex justify-between">
-                    <span className="text-[#8C6D56]">GST ({gstPercentage}%)</span>
-                    <span className="font-semibold">{formatINR(gstAmount)}</span>
-                  </div>
+                  {companyDetails?.enable_gst && (
+                    <div className="flex justify-between">
+                      <span className="text-[#8C6D56]">GST ({gstPercentage}%)</span>
+                      <span className="font-semibold">{formatINR(gstAmount)}</span>
+                    </div>
+                  )}
                 </div>
                 <div className="pt-2 border-t border-[#F4EBE1] flex justify-between items-center">
                   <span className="font-extrabold uppercase text-[#5C3A21] text-sm">Grand Total</span>
@@ -266,11 +254,23 @@ export function PrintSheetA4({ bills }: PrintSheetA4Props) {
             </div>
 
             {/* THANK YOU / FOOTER */}
-            <div className="mt-8 pt-8 border-t border-[#F4EBE1] text-center print:break-inside-avoid">
-              <div className="text-xl font-['Fraunces',serif] italic text-[#FF8FA3] mb-1 flex items-center justify-center gap-2">
-                Thank You!
+            <div className="mt-8 pt-6 border-t border-[#F4EBE1] text-center print:break-inside-avoid flex flex-col gap-3">
+              <div>
+                <div className="text-xl font-['Fraunces',serif] italic text-[#FF8FA3] mb-1">
+                  Thank You!
+                </div>
+                <p className="text-[#8C6D56] text-xs">We hope to see you again!</p>
               </div>
-              <p className="text-[#8C6D56] text-xs">We hope to see you again!</p>
+
+              <div className="text-[#8C6D56] text-[10px] leading-relaxed">
+                <p className="font-bold text-[#5C3A21] mb-0.5">{companyDetails?.company_name || "Lil Viaaa"}</p>
+                <p>{companyDetails?.address_line || "Lil Viaa, Mettupalayam Bus Stop, P.N. Road, Tiruppur, Tamil Nadu - 644604"}</p>
+                <div className="flex justify-center flex-wrap gap-x-4 gap-y-1 mt-1">
+                  {companyDetails?.phone_primary && <span>Phone: {companyDetails.phone_primary}</span>}
+                  {companyDetails?.business_email && <span>Email: {companyDetails.business_email}</span>}
+                  {companyDetails?.website && <span>Website: {companyDetails.website}</span>}
+                </div>
+              </div>
             </div>
             
             {/* Watermark footer */}

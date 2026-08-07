@@ -6,7 +6,7 @@ import { Select } from "../ui/Select";
 import { SearchAutocomplete } from "../ui/SearchAutocomplete";
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "../ui/Table";
 import { Trash2 } from "lucide-react";
-import { fetchCustomer, upsertCustomer, searchProducts, createOfflineOrder, fetchOrderById, ApiProduct } from "../../lib/api";
+import { fetchCustomer, upsertCustomer, searchProducts, createOfflineOrder, fetchOrderById, fetchCompanySettings, ApiProduct } from "../../lib/api";
 import { PrintSheetA4 } from "../orders/PrintSheetA4";
 
 export interface BillItem {
@@ -26,7 +26,7 @@ export interface BillItem {
 export function BillingPage() {
   const [customer, setCustomer] = useState({ name: "", phone: "", address: "", gst: "" });
   const [items, setItems] = useState<BillItem[]>([]);
-  const [invoiceFormat, setInvoiceFormat] = useState("a4-2");
+  const [companySettings, setCompanySettings] = useState<any>(null);
   
   // Explicit Payment Method State
   const [paymentMethod, setPaymentMethod] = useState("");
@@ -52,12 +52,14 @@ export function BillingPage() {
   }
   
   const discount = Math.min(calculatedDiscount, subtotal);
-  const gst = (subtotal - discount) * 0.18; // Example 18% GST
+  const gstPercentage = companySettings?.enable_gst ? (companySettings?.gst_percentage || 0) : 0;
+  const gst = (subtotal - discount) * (gstPercentage / 100);
   const grandTotal = subtotal - discount + gst;
 
-  // Initial fetch of all products
+  // Initial fetch of all products and company settings
   useEffect(() => {
     handleSearchChange("");
+    fetchCompanySettings().then(setCompanySettings).catch(console.error);
   }, []);
 
   useEffect(() => {
@@ -206,7 +208,7 @@ export function BillingPage() {
         discount_amount: discount,
         taxable_amount: subtotal - discount,
         shipping_amount: 0, // POS doesn't have shipping
-        gst_percentage: 18, // Example 18% GST
+        gst_percentage: gstPercentage,
         gst_amount: gst,
         grand_total: grandTotal,
         payment_method: paymentMethod,
@@ -259,12 +261,14 @@ export function BillingPage() {
                 onChange={(e) => setCustomer({...customer, address: e.target.value})}
                 className="col-span-2"
               />
-              <Input 
-                placeholder="GST Number (Optional)" 
-                value={customer.gst}
-                onChange={(e) => setCustomer({...customer, gst: e.target.value})}
-                className="col-span-2"
-              />
+              {companySettings?.enable_gst && (
+                <Input 
+                  placeholder="GST Number (Optional)" 
+                  value={customer.gst}
+                  onChange={(e) => setCustomer({...customer, gst: e.target.value})}
+                  className="col-span-2"
+                />
+              )}
             </div>
           </CardContent>
         </Card>
@@ -414,10 +418,12 @@ export function BillingPage() {
                   <span className="font-medium text-green-600 w-16 text-right">-₹{discount.toFixed(2)}</span>
                 </div>
               </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-cocoa/70">GST (18%)</span>
-                <span className="font-medium">₹{gst.toFixed(2)}</span>
-              </div>
+              {companySettings?.enable_gst && (
+                <div className="flex justify-between text-sm">
+                  <span className="text-cocoa/70">GST ({gstPercentage}%)</span>
+                  <span className="font-medium">₹{gst.toFixed(2)}</span>
+                </div>
+              )}
             </div>
             
             <div className="flex justify-between items-end">
@@ -441,20 +447,6 @@ export function BillingPage() {
                     { value: "cash", label: "Cash" },
                     { value: "upi", label: "UPI" },
                     { value: "card", label: "Card" },
-                  ]}
-                />
-              </div>
-
-              <div className="flex flex-col gap-2">
-                <label className="text-sm font-semibold text-cocoa">Invoice Format</label>
-                <Select 
-                  value={invoiceFormat}
-                  onChange={(e) => setInvoiceFormat(e.target.value)}
-                  options={[
-                    { value: "a4-2", label: "A4 (2 Copies)" },
-                    { value: "a4-1", label: "A4 (Single Copy)" },
-                    { value: "thermal-58", label: "Thermal 58mm" },
-                    { value: "thermal-80", label: "Thermal 80mm" },
                   ]}
                 />
               </div>
