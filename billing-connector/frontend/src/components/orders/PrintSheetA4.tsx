@@ -6,10 +6,7 @@ function formatINR(amount: number) {
     style: "currency",
     currency: "INR",
   }).format(amount);
-}
-
-// Fallback image for logo
-const FALLBACK_LOGO = "https://raw.githubusercontent.com/lucide-icons/lucide/main/icons/image.svg";
+import defaultLogo from "../../assets/Picsart_26-07-04_12-26-26-700.png";
 
 interface PrintSheetA4Props {
   bills: any[];
@@ -72,7 +69,7 @@ export function PrintSheetA4({ bills, companyDetails }: PrintSheetA4Props) {
         return (
           <div
             key={order.id}
-            className="w-[210mm] min-h-[297mm] bg-[#FFFDF8] p-8 text-[#5C3A21] relative overflow-hidden"
+            className="w-[210mm] min-h-[297mm] bg-[#FFFDF8] p-8 text-[#5C3A21] relative overflow-hidden flex flex-col"
             style={{ pageBreakAfter: index === bills.length - 1 ? "auto" : "always" }}
           >
             {/* HEADER */}
@@ -80,9 +77,9 @@ export function PrintSheetA4({ bills, companyDetails }: PrintSheetA4Props) {
               <div className="flex flex-col items-start gap-4">
                 {/* Logo */}
                 {companyDetails?.logo_url ? (
-                  <img src={companyDetails.logo_url} alt="Logo" className="w-[180px] h-auto object-contain" />
+                  <img src={companyDetails.logo_url} onError={(e) => { e.currentTarget.src = defaultLogo; }} alt="Logo" className="w-auto h-24 object-contain" />
                 ) : (
-                  <img src={FALLBACK_LOGO} alt="Logo" className="w-[180px] h-auto object-contain" />
+                  <img src={defaultLogo} alt="Logo" className="w-auto h-24 object-contain" />
                 )}
 
                 {/* Address */}
@@ -247,7 +244,7 @@ export function PrintSheetA4({ bills, companyDetails }: PrintSheetA4Props) {
             </div>
 
             {/* THANK YOU / FOOTER */}
-            <div className="mt-8 pt-6 border-t border-[#F4EBE1] text-center print:break-inside-avoid flex flex-col gap-3">
+            <div className="mt-auto pt-6 border-t border-[#F4EBE1] text-center print:break-inside-avoid flex flex-col gap-3">
               <div>
                 <div className="text-xl font-['Fraunces',serif] italic text-[#FF8FA3] mb-1">
                   Thank You!
