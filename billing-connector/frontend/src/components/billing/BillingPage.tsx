@@ -60,7 +60,14 @@ export function BillingPage() {
   // Initial fetch of all products and company settings
   useEffect(() => {
     handleSearchChange("");
-    fetchCompanySettings().then(setCompanySettings).catch(console.error);
+    fetchCompanySettings().then(settings => {
+      setCompanySettings(settings);
+      // Preload the logo so it renders instantly when the print dialog opens
+      if (settings?.logo_url) {
+        const img = new Image();
+        img.src = settings.logo_url;
+      }
+    }).catch(console.error);
   }, []);
 
   useEffect(() => {
