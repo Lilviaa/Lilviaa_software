@@ -19,6 +19,7 @@ export interface BillItem {
   stock: number;
   quantity: number;
   unit_price: number;
+  base_price?: number;
   total: number;
   available_variants: any[];
 }
@@ -115,6 +116,7 @@ export function BillingPage() {
     // Default to the first available variant
     const defaultVariant = product.product_variants[0];
     const unitPrice = defaultVariant.price_override || product.sale_price || product.base_price;
+    const basePrice = product.base_price;
     
     const stock = defaultVariant.stock || 0;
     const initialQty = stock > 0 ? 1 : 0;
@@ -129,6 +131,7 @@ export function BillingPage() {
       stock: stock,
       quantity: initialQty,
       unit_price: unitPrice,
+      base_price: basePrice,
       total: initialQty * unitPrice,
       available_variants: product.product_variants
     };
@@ -288,18 +291,34 @@ export function BillingPage() {
               }
               renderOption={(option) => {
                 const price = option.sale_price || option.base_price;
+                const hasDiscount = option.sale_price && option.sale_price < option.base_price;
+                const discountPercentage = hasDiscount 
+                  ? Math.round(((option.base_price - option.sale_price) / option.base_price) * 100)
+                  : 0;
                 const totalStock = option.product_variants?.reduce((sum, v) => sum + (v.stock || 0), 0) || 0;
                 
                 return (
                   <div className="flex items-center justify-between">
                     <div>
-                      <p className="font-semibold">{option.name}</p>
+                      <div className="flex items-center gap-2">
+                        <p className="font-semibold">{option.name}</p>
+                        {hasDiscount && (
+                          <span className="text-[10px] font-bold bg-red-100 text-red-600 px-1.5 py-0.5 rounded">
+                            {discountPercentage}% OFF
+                          </span>
+                        )}
+                      </div>
                       <p className="text-xs text-cocoa/70 mt-0.5 font-medium">
                         {option.product_variants?.map(v => `${v.size}(${v.stock})`).join(', ')}
                       </p>
                     </div>
                     <div className="text-right">
-                      <p className="font-medium">₹{price.toFixed(2)}</p>
+                      <div className="flex items-center justify-end gap-1">
+                        {hasDiscount && (
+                          <span className="text-xs text-cocoa/50 line-through">₹{option.base_price.toFixed(2)}</span>
+                        )}
+                        <p className="font-medium">₹{price.toFixed(2)}</p>
+                      </div>
                       <p className={`text-xs font-bold mt-0.5 ${totalStock > 0 ? 'text-green-600' : 'text-red-500'}`}>
                         Stock: {totalStock}
                       </p>
@@ -363,7 +382,14 @@ export function BillingPage() {
                             <p className="text-[10px] text-red-500 mt-1 text-center font-semibold">Out of stock</p>
                           )}
                         </TableCell>
-                        <TableCell>₹{item.unit_price.toFixed(2)}</TableCell>
+                        <TableCell>
+                          <div className="flex flex-col">
+                            {item.base_price && item.base_price > item.unit_price && (
+                              <span className="text-[10px] text-cocoa/50 line-through">₹{item.base_price.toFixed(2)}</span>
+                            )}
+                            <span>₹{item.unit_price.toFixed(2)}</span>
+                          </div>
+                        </TableCell>
                         <TableCell className="font-semibold">₹{item.total.toFixed(2)}</TableCell>
                         <TableCell>
                           <button 
@@ -481,7 +507,7 @@ export function BillingPage() {
       
       {orderToPrint && (
         <div className="hidden print:block absolute inset-0 bg-white z-[9999]">
-          <PrintSheetA4 bills={[orderToPrint]} is4Up={false} />
+          <PrintSheetA4 bills={[orderToPrint]} companyDetails={companySettings} is4Up={false} />
         </div>
       )}
     </>

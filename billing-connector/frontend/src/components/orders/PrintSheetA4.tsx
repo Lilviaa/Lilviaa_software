@@ -1,6 +1,4 @@
-import { useEffect, useState } from "react";
-import { UserCircle, Truck } from "lucide-react";
-import { fetchCompanySettings } from "../../lib/api";
+import { UserCircle } from "lucide-react";
 
 // We'll define a local formatINR function
 function formatINR(amount: number) {
@@ -15,16 +13,11 @@ const FALLBACK_LOGO = "https://raw.githubusercontent.com/lucide-icons/lucide/mai
 
 interface PrintSheetA4Props {
   bills: any[];
-  is4Up: boolean; // We will ignore is4Up since user specifically asked for A4 one-page layout
+  companyDetails?: any;
+  is4Up?: boolean;
 }
 
-export function PrintSheetA4({ bills }: PrintSheetA4Props) {
-  const [companyDetails, setCompanyDetails] = useState<any>(null);
-
-  useEffect(() => {
-    fetchCompanySettings().then(setCompanyDetails).catch(console.error);
-  }, []);
-
+export function PrintSheetA4({ bills, companyDetails }: PrintSheetA4Props) {
   if (bills.length === 0) return null;
 
   return (
@@ -267,15 +260,11 @@ export function PrintSheetA4({ bills }: PrintSheetA4Props) {
                 <p>{companyDetails?.address_line || "Lil Viaa, Mettupalayam Bus Stop, P.N. Road, Tiruppur, Tamil Nadu - 644604"}</p>
                 <div className="flex justify-center flex-wrap gap-x-4 gap-y-1 mt-1">
                   {companyDetails?.phone_primary && <span>Phone: {companyDetails.phone_primary}</span>}
+                  {companyDetails?.phone_secondary && <span>Alt: {companyDetails.phone_secondary}</span>}
                   {companyDetails?.business_email && <span>Email: {companyDetails.business_email}</span>}
                   {companyDetails?.website && <span>Website: {companyDetails.website}</span>}
                 </div>
               </div>
-            </div>
-            
-            {/* Watermark footer */}
-            <div className="absolute bottom-4 left-0 right-0 text-center text-[10px] text-[#8C6D56] opacity-60">
-              Designed & Developed by ARCVEX | www.arcvex.in
             </div>
           </div>
         );
