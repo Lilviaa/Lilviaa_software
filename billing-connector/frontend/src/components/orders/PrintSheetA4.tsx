@@ -1,4 +1,4 @@
-import { UserCircle } from "lucide-react";
+import { UserCircle, Heart, Mail, Globe, Phone } from "lucide-react";
 
 // We'll define a local formatINR function
 function formatINR(amount: number) {
@@ -255,14 +255,41 @@ export function PrintSheetA4({ bills, companyDetails }: PrintSheetA4Props) {
                 <p className="text-[#8C6D56] text-xs">We hope to see you again!</p>
               </div>
 
-              <div className="text-[#8C6D56] text-[10px] leading-relaxed">
-                <p className="font-bold text-[#5C3A21] mb-0.5">{companyDetails?.company_name || "Lil Viaaa"}</p>
-                <p>{companyDetails?.address_line || "Lil Viaa, Mettupalayam Bus Stop, P.N. Road, Tiruppur, Tamil Nadu - 644604"}</p>
-                <div className="flex justify-center flex-wrap gap-x-4 gap-y-1 mt-1">
-                  {companyDetails?.phone_primary && <span>Phone: {companyDetails.phone_primary}</span>}
-                  {companyDetails?.phone_secondary && <span>Alt: {companyDetails.phone_secondary}</span>}
-                  {companyDetails?.business_email && <span>Email: {companyDetails.business_email}</span>}
-                  {companyDetails?.website && <span>Website: {companyDetails.website}</span>}
+              {/* BRAND FOOTER */}
+              <div className="flex justify-between items-center text-[#8C6D56] text-[10px] mt-8 pt-4 border-t border-[#F4EBE1]">
+                <div className="flex items-center gap-1.5 font-bold text-[#FF8FA3]">
+                  <Heart className="w-3 h-3 fill-current" />
+                  <span className="text-[#5C3A21]">{companyDetails?.company_name || "Lil Viaaa"}</span>
+                </div>
+                
+                <div className="flex items-center gap-4">
+                  {companyDetails?.business_email && (
+                    <div className="flex items-center gap-1.5">
+                      <Mail className="w-3 h-3 text-[#8C6D56]" />
+                      <span>{companyDetails.business_email}</span>
+                    </div>
+                  )}
+                  {companyDetails?.website && (
+                    <div className="flex items-center gap-1.5">
+                      <Globe className="w-3 h-3 text-[#8C6D56]" />
+                      <span>{companyDetails.website.replace(/^https?:\/\//, '')}</span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-col items-end gap-0.5 font-medium">
+                  {companyDetails?.phone_primary && (
+                    <div className="flex items-center gap-1.5">
+                      <Phone className="w-3 h-3 text-[#8C6D56] fill-current" />
+                      <span>{companyDetails.phone_primary}</span>
+                    </div>
+                  )}
+                  {companyDetails?.phone_secondary && (
+                    <div className="flex items-center gap-1.5">
+                      <Phone className="w-3 h-3 text-[#8C6D56] fill-current" />
+                      <span>{companyDetails.phone_secondary}</span>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
