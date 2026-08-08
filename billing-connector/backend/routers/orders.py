@@ -8,11 +8,25 @@ router = APIRouter(prefix="/api/orders", tags=["orders"])
 @router.get("/")
 async def get_orders(source: str = None):
     req = supabase.table("orders").select("*, order_items(*, product_variants(*, products(name)))").order("created_at", desc=True)
-    if source in ["online", "offline"]:
-        req = req.eq("order_source", source)
-    
+    if source == "printed":
+        req = req.eq("order_source", "online").eq("is_printed", True)
+    elif source == "online":
+        # Usually we only want to show unprinted online orders in the 'online' tab
+        req = req.eq("order_source", "online").eq("is_printed", False)
+    elif source == "offline":
+        req = req.eq("order_source", "offline")
     response = req.execute()
     return response.data
+
+@router.patch("/{order_id}/print")
+async def mark_order_as_printed(order_id: str):
+    try:
+        response = supabase.table("orders").update({"is_printed": True}).eq("id", order_id).execute()
+        if len(response.data) == 0:
+            raise HTTPException(status_code=404, detail="Order not found")
+        return {"status": "success"}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 @router.get("/{order_id}")
 async def get_order(order_id: str):

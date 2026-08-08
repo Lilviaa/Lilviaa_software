@@ -93,7 +93,7 @@ export async function createOfflineOrder(order: OfflineOrderPayload): Promise<{o
   return res.json();
 }
 
-export async function fetchOrders(source?: "online" | "offline"): Promise<any[]> {
+export async function fetchOrders(source?: "online" | "offline" | "printed"): Promise<any[]> {
   const url = source ? `${API_BASE}/orders/?source=${source}` : `${API_BASE}/orders/`;
   const res = await fetch(url);
   if (!res.ok) throw new Error("Failed to fetch orders");
@@ -110,4 +110,11 @@ export async function fetchCompanySettings(): Promise<any> {
   const res = await fetch(`${API_BASE}/company-settings/`);
   if (!res.ok) throw new Error("Failed to fetch company settings");
   return res.json();
+}
+
+export async function markOrderAsPrinted(orderId: string): Promise<void> {
+  const res = await fetch(`${API_BASE}/orders/${orderId}/print`, {
+    method: "PATCH"
+  });
+  if (!res.ok) throw new Error("Failed to mark order as printed");
 }

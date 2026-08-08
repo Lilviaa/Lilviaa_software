@@ -5,7 +5,8 @@ import { Button } from "../ui/Button";
 import { Drawer } from "../ui/Drawer";
 import { EmptyState } from "../ui/EmptyState";
 import { FileText, Eye, Printer } from "lucide-react";
-import { fetchOrders } from "../../lib/api";
+import { fetchOrders, fetchCompanySettings, markOrderAsPrinted } from "../../lib/api";
+import { PrintPreviewModal } from "./PrintPreviewModal";
 
 interface OrdersPageProps {
   defaultFilter?: "all" | "offline" | "online";
@@ -13,11 +14,18 @@ interface OrdersPageProps {
 
 export function OrdersPage({ defaultFilter = "all" }: OrdersPageProps) {
   const [orders, setOrders] = useState<any[]>([]);
-  const [filter, setFilter] = useState<"all" | "offline" | "online">(defaultFilter);
+  const [filter, setFilter] = useState<"all" | "offline" | "online" | "printed">(defaultFilter as any);
   const [loading, setLoading] = useState(true);
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
   const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [isPrintPreviewOpen, setIsPrintPreviewOpen] = useState(false);
+  const [ordersToPrint, setOrdersToPrint] = useState<any[]>([]);
+  const [companySettings, setCompanySettings] = useState<any>(null);
+
+  useEffect(() => {
+    fetchCompanySettings().then(setCompanySettings).catch(console.error);
+  }, []);
 
   // When sidebar link is clicked, defaultFilter changes, so we update the local filter state
   useEffect(() => {
@@ -48,9 +56,31 @@ export function OrdersPage({ defaultFilter = "all" }: OrdersPageProps) {
   };
 
   const handlePrint = (orderIdsToPrint: string[]) => {
-    // Printing logic stays a stub
-    console.log("Printing orders:", orderIdsToPrint);
+    const ordersData = displayOrders.filter(o => orderIdsToPrint.includes(o.id));
+    setOrdersToPrint(ordersData);
+    setIsPrintPreviewOpen(true);
     if (isDrawerOpen) setIsDrawerOpen(false);
+  };
+
+  const handlePrintComplete = async (printedOrderIds: string[]) => {
+    // Check if any of the printed orders are online orders
+    const onlineOrdersPrinted = displayOrders.filter(o => 
+      printedOrderIds.includes(o.id) && o.order_source === "online"
+    );
+
+    if (onlineOrdersPrinted.length > 0) {
+      // Mark them as printed in backend
+      for (const order of onlineOrdersPrinted) {
+        try {
+          await markOrderAsPrinted(order.id);
+        } catch (e) {
+          console.error("Failed to mark order as printed:", e);
+        }
+      }
+      // Reload orders to reflect changes
+      loadOrders();
+    }
+    setSelectedOrderIds([]);
   };
 
   const toggleSelectAll = () => {
@@ -82,10 +112,10 @@ export function OrdersPage({ defaultFilter = "all" }: OrdersPageProps) {
       
       {/* Segmented Control for Tabs */}
       <div className="mb-6 flex space-x-2 bg-sand/30 p-1 rounded-xl w-fit">
-        {(["all", "offline", "online"] as const).map(tab => (
+        {(["all", "offline", "online", "printed"] as const).map(tab => (
           <button
             key={tab}
-            onClick={() => setFilter(tab)}
+            onClick={() => setFilter(tab as any)}
             className={`px-4 py-2 rounded-lg text-sm font-semibold capitalize transition-all ${
               filter === tab ? "bg-white text-cocoa shadow-sm" : "text-cocoa/60 hover:text-cocoa hover:bg-white/50"
             }`}
@@ -255,6 +285,15 @@ export function OrdersPage({ defaultFilter = "all" }: OrdersPageProps) {
           </div>
         )}
       </Drawer>
+      
+      {isPrintPreviewOpen && (
+        <PrintPreviewModal
+          bills={ordersToPrint}
+          companySettings={companySettings}
+          onClose={() => setIsPrintPreviewOpen(false)}
+          onPrintComplete={handlePrintComplete}
+        />
+      )}
     </div>
   );
 }
