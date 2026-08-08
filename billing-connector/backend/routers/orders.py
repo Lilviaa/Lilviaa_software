@@ -12,7 +12,8 @@ async def get_orders(source: str = None):
         req = req.eq("order_source", "online").eq("is_printed", True)
     elif source == "online":
         # Usually we only want to show unprinted online orders in the 'online' tab
-        req = req.eq("order_source", "online").eq("is_printed", False)
+        # Use neq(True) to handle both False and NULL values for backward compatibility
+        req = req.eq("order_source", "online").neq("is_printed", True)
     elif source == "offline":
         req = req.eq("order_source", "offline")
     response = req.execute()
