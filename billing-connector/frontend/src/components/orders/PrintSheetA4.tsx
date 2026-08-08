@@ -1,12 +1,14 @@
 import { UserCircle, Heart, Mail, Globe, Phone } from "lucide-react";
 
+import defaultLogo from "../../assets/Picsart_26-07-04_12-26-26-700.png";
+
 // We'll define a local formatINR function
 function formatINR(amount: number) {
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
   }).format(amount);
-import defaultLogo from "../../assets/Picsart_26-07-04_12-26-26-700.png";
+}
 
 interface PrintSheetA4Props {
   bills: any[];
