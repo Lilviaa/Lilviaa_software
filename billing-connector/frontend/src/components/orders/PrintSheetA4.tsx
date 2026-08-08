@@ -78,11 +78,7 @@ export function PrintSheetA4({ bills, companyDetails }: PrintSheetA4Props) {
             <div className="flex justify-between items-start print:break-inside-avoid">
               <div className="flex flex-col items-start gap-4">
                 {/* Logo */}
-                {companyDetails?.logo_url ? (
-                  <img src={companyDetails.logo_url} onError={(e) => { e.currentTarget.src = defaultLogo; }} alt="Logo" className="w-auto h-24 object-contain" />
-                ) : (
-                  <img src={defaultLogo} alt="Logo" className="w-auto h-24 object-contain" />
-                )}
+                <img src={defaultLogo} alt="Logo" className="w-auto h-24 object-contain" />
 
                 {/* Address */}
                 <div className="text-[#5C3A21] text-xs leading-tight">

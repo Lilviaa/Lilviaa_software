@@ -8,6 +8,7 @@ import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from ".
 import { Trash2 } from "lucide-react";
 import { fetchCustomer, upsertCustomer, searchProducts, createOfflineOrder, fetchOrderById, fetchCompanySettings, ApiProduct } from "../../lib/api";
 import { PrintSheetA4 } from "../orders/PrintSheetA4";
+import defaultLogo from "../../assets/Picsart_26-07-04_12-26-26-700.png";
 
 export interface BillItem {
   id: string;
@@ -60,13 +61,13 @@ export function BillingPage() {
   // Initial fetch of all products and company settings
   useEffect(() => {
     handleSearchChange("");
+    
+    // Preload the local logo so it renders instantly when the print dialog opens
+    const img = new Image();
+    img.src = defaultLogo;
+    
     fetchCompanySettings().then(settings => {
       setCompanySettings(settings);
-      // Preload the logo so it renders instantly when the print dialog opens
-      if (settings?.logo_url) {
-        const img = new Image();
-        img.src = settings.logo_url;
-      }
     }).catch(console.error);
   }, []);
 
