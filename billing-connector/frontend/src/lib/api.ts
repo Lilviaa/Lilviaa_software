@@ -93,9 +93,13 @@ export async function createOfflineOrder(order: OfflineOrderPayload): Promise<{o
   return res.json();
 }
 
-export async function fetchOrders(source?: "online" | "offline" | "printed"): Promise<any[]> {
-  const url = source ? `${API_BASE}/orders/?source=${source}` : `${API_BASE}/orders/`;
-  const res = await fetch(url);
+export async function fetchOrders(source?: string, search?: string, date?: string): Promise<any[]> {
+  const url = new URL(`${API_BASE}/orders/`);
+  if (source) url.searchParams.append("source", source);
+  if (search) url.searchParams.append("search", search);
+  if (date) url.searchParams.append("date", date);
+  
+  const res = await fetch(url.toString());
   if (!res.ok) throw new Error("Failed to fetch orders");
   return res.json();
 }

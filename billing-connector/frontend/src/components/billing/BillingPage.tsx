@@ -301,7 +301,7 @@ export function BillingPage() {
                 const price = option.sale_price || option.base_price;
                 const hasDiscount = option.sale_price && option.sale_price < option.base_price;
                 const discountPercentage = hasDiscount 
-                  ? Math.round(((option.base_price - option.sale_price) / option.base_price) * 100)
+                  ? Math.round(((option.base_price - (option.sale_price || 0)) / option.base_price) * 100)
                   : 0;
                 const totalStock = option.product_variants?.reduce((sum, v) => sum + (v.stock || 0), 0) || 0;
                 

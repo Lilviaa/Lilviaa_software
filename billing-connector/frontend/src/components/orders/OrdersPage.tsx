@@ -4,7 +4,7 @@ import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from ".
 import { Button } from "../ui/Button";
 import { Drawer } from "../ui/Drawer";
 import { EmptyState } from "../ui/EmptyState";
-import { FileText, Eye, Printer } from "lucide-react";
+import { FileText, Eye, Printer, RefreshCw, Search } from "lucide-react";
 import { fetchOrders, fetchCompanySettings, markOrderAsPrinted } from "../../lib/api";
 import { PrintPreviewModal } from "./PrintPreviewModal";
 
@@ -14,7 +14,7 @@ interface OrdersPageProps {
 
 export function OrdersPage({ defaultFilter = "all" }: OrdersPageProps) {
   const [orders, setOrders] = useState<any[]>([]);
-  const [filter, setFilter] = useState<"all" | "offline" | "online" | "printed">(defaultFilter as any);
+  const [filter, setFilter] = useState<string>(defaultFilter === "online" ? "online" : "offline");
   const [loading, setLoading] = useState(true);
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
   const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
@@ -22,6 +22,18 @@ export function OrdersPage({ defaultFilter = "all" }: OrdersPageProps) {
   const [isPrintPreviewOpen, setIsPrintPreviewOpen] = useState(false);
   const [ordersToPrint, setOrdersToPrint] = useState<any[]>([]);
   const [companySettings, setCompanySettings] = useState<any>(null);
+  
+  const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [dateFilter, setDateFilter] = useState("");
+  
+  // Debounce search
+  useEffect(() => {
+    const handler = setTimeout(() => {
+      setDebouncedSearch(searchQuery);
+    }, 400);
+    return () => clearTimeout(handler);
+  }, [searchQuery]);
 
   useEffect(() => {
     fetchCompanySettings().then(setCompanySettings).catch(console.error);
@@ -29,17 +41,21 @@ export function OrdersPage({ defaultFilter = "all" }: OrdersPageProps) {
 
   // When sidebar link is clicked, defaultFilter changes, so we update the local filter state
   useEffect(() => {
-    setFilter(defaultFilter);
+    setFilter(defaultFilter === "online" ? "online" : "offline");
   }, [defaultFilter]);
 
   useEffect(() => {
     loadOrders();
-  }, [filter]);
+  }, [filter, debouncedSearch, dateFilter]);
 
   const loadOrders = async () => {
     setLoading(true);
     try {
-      const data = await fetchOrders(filter === "all" ? undefined : filter);
+      const data = await fetchOrders(
+        filter === "all" ? undefined : filter,
+        debouncedSearch || undefined,
+        dateFilter || undefined
+      );
       setOrders(data);
     } catch (e) {
       console.error(e);
@@ -103,26 +119,84 @@ export function OrdersPage({ defaultFilter = "all" }: OrdersPageProps) {
     <div className="flex h-full flex-col">
       <div className="mb-4 flex items-center justify-between">
         <h1 className="text-3xl font-serif font-bold text-cocoa">Orders</h1>
-        {selectedOrderIds.length > 0 && (
-          <Button onClick={() => handlePrint(selectedOrderIds)}>
-            <Printer className="mr-2 h-4 w-4" /> Print Selected ({selectedOrderIds.length})
+        <div className="flex items-center gap-3">
+          <Button 
+            onClick={loadOrders} 
+            disabled={loading}
+            className="bg-white text-cocoa border-2 border-sand hover:bg-sand/30 hover:border-cocoa/20"
+          >
+            <RefreshCw className={`mr-2 h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> 
+            Refresh
           </Button>
-        )}
+          {selectedOrderIds.length > 0 && (
+            <Button onClick={() => handlePrint(selectedOrderIds)}>
+              <Printer className="mr-2 h-4 w-4" /> Print Selected ({selectedOrderIds.length})
+            </Button>
+          )}
+        </div>
       </div>
       
-      {/* Segmented Control for Tabs */}
-      <div className="mb-6 flex space-x-2 bg-sand/30 p-1 rounded-xl w-fit">
-        {(["all", "offline", "online", "printed"] as const).map(tab => (
-          <button
-            key={tab}
-            onClick={() => setFilter(tab as any)}
-            className={`px-4 py-2 rounded-lg text-sm font-semibold capitalize transition-all ${
-              filter === tab ? "bg-white text-cocoa shadow-sm" : "text-cocoa/60 hover:text-cocoa hover:bg-white/50"
-            }`}
-          >
-            {tab} Orders
-          </button>
-        ))}
+      {/* Controls Container: Tabs + Search + Filter */}
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+        {/* Segmented Control for Tabs */}
+        {defaultFilter === "online" ? (
+          <div className="flex space-x-2 bg-sand/30 p-1 rounded-xl w-fit">
+            {[
+              { id: "online", label: "Pending Orders" },
+              { id: "printed", label: "Printed Orders" },
+              { id: "online_all", label: "All Orders" }
+            ].map(tab => (
+              <button
+                key={tab.id}
+                onClick={() => setFilter(tab.id)}
+                className={`px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
+                  filter === tab.id ? "bg-white text-cocoa shadow-sm" : "text-cocoa/60 hover:text-cocoa hover:bg-white/50"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div className="flex space-x-2 bg-sand/30 p-1 rounded-xl w-fit">
+            {[
+              { id: "offline", label: "Pending Orders" },
+              { id: "offline_printed", label: "Printed Orders" },
+              { id: "offline_all", label: "All Orders" }
+            ].map(tab => (
+              <button
+                key={tab.id}
+                onClick={() => setFilter(tab.id)}
+                className={`px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
+                  filter === tab.id ? "bg-white text-cocoa shadow-sm" : "text-cocoa/60 hover:text-cocoa hover:bg-white/50"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Search & Filter */}
+        <div className="flex items-center gap-3">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-cocoa/50" />
+            <input 
+              type="text"
+              placeholder="Search by ID, name, phone..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-9 pr-4 py-2 w-64 rounded-xl border border-sand bg-white text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 text-cocoa"
+            />
+          </div>
+          
+          <input 
+            type="date"
+            value={dateFilter}
+            onChange={(e) => setDateFilter(e.target.value)}
+            className="px-4 py-2 rounded-xl border border-sand bg-white text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 text-cocoa font-semibold cursor-pointer"
+          />
+        </div>
       </div>
 
       <Card className="flex-1 flex flex-col overflow-hidden">
@@ -135,7 +209,7 @@ export function OrdersPage({ defaultFilter = "all" }: OrdersPageProps) {
             <EmptyState 
               icon={<FileText className="h-8 w-8" />}
               title="No Orders Found"
-              description={`There are currently no ${filter === 'all' ? '' : filter + ' '}orders.`}
+              description="There are currently no orders in this category."
             />
           </div>
         ) : (
@@ -174,8 +248,8 @@ export function OrdersPage({ defaultFilter = "all" }: OrdersPageProps) {
                         onChange={() => toggleSelectOrder(order.id)}
                       />
                     </TableCell>
-                    <TableCell className="font-mono text-xs" title={order.id}>
-                      {order.id.split('-')[0]}...
+                    <TableCell className="font-mono text-xs font-semibold text-cocoa" title={order.id}>
+                      {`ORD-LV-${parseInt(order.id.replace(/-/g, '').substring(0, 6), 16).toString().padStart(6, '0')}`}
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-col">

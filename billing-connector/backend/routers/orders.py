@@ -5,19 +5,59 @@ from datetime import datetime
 
 router = APIRouter(prefix="/api/orders", tags=["orders"])
 
+from datetime import datetime, timedelta, timezone
+
 @router.get("/")
-async def get_orders(source: str = None):
+async def get_orders(source: str = None, search: str = None, date: str = None):
     req = supabase.table("orders").select("*, order_items(*, product_variants(*, products(name)))").order("created_at", desc=True)
     if source == "printed":
         req = req.eq("order_source", "online").eq("is_printed", True)
     elif source == "online":
         # Usually we only want to show unprinted online orders in the 'online' tab
-        # Use neq(True) to handle both False and NULL values for backward compatibility
-        req = req.eq("order_source", "online").neq("is_printed", True)
+        # Use or_ to handle both False and NULL values for backward compatibility
+        req = req.eq("order_source", "online").or_("is_printed.is.null,is_printed.eq.false")
+    elif source == "online_all":
+        req = req.eq("order_source", "online")
     elif source == "offline":
+        req = req.eq("order_source", "offline").or_("is_printed.is.null,is_printed.eq.false")
+    elif source == "offline_all":
         req = req.eq("order_source", "offline")
+    elif source == "offline_printed":
+        req = req.eq("order_source", "offline").eq("is_printed", True)
+        
+    if date:
+        # date format "YYYY-MM-DD"
+        start_date = f"{date}T00:00:00Z"
+        end_date = f"{date}T23:59:59Z"
+        req = req.gte("created_at", start_date).lte("created_at", end_date)
+    elif not search and source in ["printed", "online_all", "offline_all", "offline_printed"]:
+        # By default, restrict 'all' and 'printed' tabs to last 24h unless searched
+        twenty_four_hours_ago = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
+        req = req.gte("created_at", twenty_four_hours_ago)
+
     response = req.execute()
-    return response.data
+    data = response.data
+    
+    if search:
+        search_lower = search.lower()
+        filtered_data = []
+        for order in data:
+            match = False
+            if search_lower in order.get("id", "").lower():
+                match = True
+            elif search_lower in (order.get("offline_customer_name") or "").lower():
+                match = True
+            elif search_lower in (order.get("offline_customer_phone") or "").lower():
+                match = True
+            else:
+                shipping = order.get("shipping_address") or {}
+                if search_lower in (shipping.get("full_name") or "").lower() or search_lower in (shipping.get("phone") or "").lower():
+                    match = True
+            if match:
+                filtered_data.append(order)
+        return filtered_data
+        
+    return data
 
 @router.patch("/{order_id}/print")
 async def mark_order_as_printed(order_id: str):

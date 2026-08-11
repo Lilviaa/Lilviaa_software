@@ -2,6 +2,7 @@ import { useState, useRef } from "react";
 import { Button } from "../ui/Button";
 import { X, Printer } from "lucide-react";
 import { PrintSheetA4 } from "./PrintSheetA4";
+import { PrintOnlineInvoice } from "./PrintOnlineInvoice";
 import { ThermalPrintSheet, ThermalSize } from "./ThermalPrintSheet";
 
 interface PrintPreviewModalProps {
@@ -11,7 +12,7 @@ interface PrintPreviewModalProps {
   onPrintComplete: (printedOrderIds: string[]) => void;
 }
 
-type PrintFormat = "A4" | "A4_2_COPIES" | "THERMAL_58" | "THERMAL_76" | "THERMAL_80" | "THERMAL_112";
+type PrintFormat = "A4" | "A4_ONLINE" | "A4_2_COPIES" | "THERMAL_58" | "THERMAL_76" | "THERMAL_80" | "THERMAL_112";
 
 export function PrintPreviewModal({ bills, companySettings, onClose, onPrintComplete }: PrintPreviewModalProps) {
   const [format, setFormat] = useState<PrintFormat>("A4");
@@ -58,6 +59,8 @@ export function PrintPreviewModal({ bills, companySettings, onClose, onPrintComp
   
   if (format === "A4") {
     printComponent = <PrintSheetA4 bills={bills} companyDetails={companySettings} />;
+  } else if (format === "A4_ONLINE") {
+    printComponent = <PrintOnlineInvoice bills={bills} companyDetails={companySettings} />;
   } else if (format === "A4_2_COPIES") {
     // PrintSheetA4 will handle rendering 2 copies side-by-side within a landscape A4 container
     printComponent = <PrintSheetA4 bills={bills} companyDetails={companySettings} isA5={true} />;
@@ -92,7 +95,8 @@ export function PrintPreviewModal({ bills, companySettings, onClose, onPrintComp
               <label className="block text-sm font-semibold text-[#5C3A21] mb-2">Select Print Format</label>
               <div className="flex flex-col gap-2">
                 {[
-                  { id: "A4", label: "A4 - Standard Invoice" },
+                  { id: "A4", label: "A4 - Offline Store Invoice" },
+                  { id: "A4_ONLINE", label: "A4 - Online Order Invoice" },
                   { id: "A4_2_COPIES", label: "A4 - 2 Copies (Half Page)" },
                   { id: "THERMAL_58", label: "Thermal Receipt (58mm)" },
                   { id: "THERMAL_76", label: "Thermal Receipt (76mm)" },
