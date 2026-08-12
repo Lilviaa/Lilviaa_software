@@ -31,12 +31,7 @@ export function PrintOnlineInvoice({ bills, companyDetails }: PrintOnlineInvoice
 
         const paymentTransaction = order.payment_transactions?.[0] || {};
         
-        let paymentStatus = 'Pending';
-        if (order.payment_method && order.payment_method.toLowerCase() !== 'cod') {
-            paymentStatus = 'Paid';
-        } else if (order.status === 'delivered' || paymentTransaction.status === 'successful') {
-            paymentStatus = 'Paid';
-        }
+        let paymentStatus = 'Paid';
         
         let paymentMethodLabel = order.payment_method || 'Online';
         if (order.payment_method === 'razorpay' || paymentTransaction?.razorpay_payment_id) {
@@ -54,7 +49,7 @@ export function PrintOnlineInvoice({ bills, companyDetails }: PrintOnlineInvoice
         const gstAmount = order.gst_amount || 0;
 
         return (
-          <div key={order.id} className="w-[210mm] h-[297mm] bg-[#FFFDF8] p-8 text-[#5C3A21] relative overflow-hidden print:break-after-page border-b-2 border-dashed border-gray-300 print:border-none last:border-none font-['Nunito',sans-serif]">
+          <div key={order.id} className="w-[210mm] min-h-[297mm] flex flex-col bg-[#FFFDF8] p-8 text-[#5C3A21] relative overflow-hidden print:break-after-page border-b-2 border-dashed border-gray-300 print:border-none last:border-none font-['Nunito',sans-serif]">
             {/* HEADER */}
             <div className="flex justify-between items-start print:break-inside-avoid">
               <div className="flex flex-col items-start gap-4">
@@ -239,7 +234,7 @@ export function PrintOnlineInvoice({ bills, companyDetails }: PrintOnlineInvoice
             </div>
 
             {/* FOOTER */}
-            <div className="absolute bottom-8 left-8 right-8 print:break-inside-avoid">
+            <div className="mt-auto pt-8 print:break-inside-avoid w-full">
               <div className="pt-4 border-t border-[#F4EBE1] flex justify-between items-start text-[10px] text-[#5C3A21] font-medium">
                 
                 <div className="flex items-center gap-2">

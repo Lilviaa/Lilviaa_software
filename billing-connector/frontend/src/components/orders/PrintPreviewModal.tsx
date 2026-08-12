@@ -19,20 +19,29 @@ export function PrintPreviewModal({ bills, companySettings, onClose, onPrintComp
   const printContentRef = useRef<HTMLDivElement>(null);
 
   const handlePrint = () => {
+    const printContent = printContentRef.current;
+    if (!printContent) return;
+    
+    const originalParent = printContent.parentNode;
+    const originalNextSibling = printContent.nextSibling;
+    
+    // Temporarily move the print section to the direct body to fix pagination
+    document.body.appendChild(printContent);
+
     // Hide everything else
     const style = document.createElement("style");
     style.innerHTML = `
       @media print {
-        body * {
-          visibility: hidden;
+        body > *:not(#print-section) {
+          display: none !important;
         }
-        #print-section, #print-section * {
-          visibility: visible;
+        body {
+          margin: 0;
+          padding: 0;
+          background: white;
         }
         #print-section {
-          position: absolute;
-          left: 0;
-          top: 0;
+          display: block !important;
           margin: 0;
           padding: 0;
         }
@@ -48,6 +57,11 @@ export function PrintPreviewModal({ bills, companySettings, onClose, onPrintComp
 
     // Cleanup
     document.head.removeChild(style);
+    if (originalNextSibling) {
+      originalParent?.insertBefore(printContent, originalNextSibling);
+    } else {
+      originalParent?.appendChild(printContent);
+    }
 
     // Call onPrintComplete with the printed bill IDs
     onPrintComplete(bills.map(b => b.id));

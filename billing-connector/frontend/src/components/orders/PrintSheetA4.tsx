@@ -34,14 +34,14 @@ export function PrintSheetA4({ bills, companyDetails, isA5 = false }: PrintSheet
     });
 
     const isOnline = order.order_source === "online";
-    const addressDetails = order.addresses || {};
+    const addressDetails = order.shipping_address || order.addresses || {};
     
     // Fallback for offline customer
     const customerName = addressDetails.full_name || order.offline_customer_name || "Customer";
     const customerPhone = addressDetails.phone || order.offline_customer_phone || "";
     
     const paymentTransaction = order.payment_transactions?.[0] || {};
-    const paymentStatus = paymentTransaction.status === "successful" ? "Paid" : order.status === "delivered" ? "Paid" : "Pending";
+    const paymentStatus = "Paid";
 
     let paymentMethodLabel = order.payment_method || "Offline";
     if (order.payment_method === "cod") paymentMethodLabel = "Cash on Delivery";
@@ -62,7 +62,7 @@ export function PrintSheetA4({ bills, companyDetails, isA5 = false }: PrintSheet
     const grandTotal = order.grand_total !== undefined ? order.grand_total : order.total_amount;
 
     return (
-      <div className={`flex flex-col h-full bg-[#FFFDF8] text-[#5C3A21] relative overflow-hidden ${isSmall ? 'w-[148.5mm] p-6' : 'w-[210mm] p-8'} border-r border-[#F4EBE1] last:border-r-0`}>
+      <div className={`flex flex-col flex-1 bg-[#FFFDF8] text-[#5C3A21] relative overflow-hidden ${isSmall ? 'w-[148.5mm] p-6' : 'w-[210mm] p-8'} border-r border-[#F4EBE1] last:border-r-0`}>
         {/* HEADER */}
         <div className="flex justify-between items-start print:break-inside-avoid">
           <div className="flex flex-col items-start gap-3">
@@ -267,7 +267,7 @@ export function PrintSheetA4({ bills, companyDetails, isA5 = false }: PrintSheet
         </div>
 
         {/* THANK YOU / FOOTER */}
-        <div className="mt-4 pt-4 border-t border-[#F4EBE1] text-center print:break-inside-avoid flex flex-col gap-2">
+        <div className="mt-auto pt-4 border-t border-[#F4EBE1] text-center print:break-inside-avoid flex flex-col gap-2">
           <div>
             <div className="text-lg font-['Fraunces',serif] italic text-[#FF8FA3] mb-0.5">
               Thank You!
@@ -311,25 +311,33 @@ export function PrintSheetA4({ bills, companyDetails, isA5 = false }: PrintSheet
     );
   };
 
+  // Group bills into pairs for A5 printing
+  const chunkedBills = [];
+  if (isA5) {
+    for (let i = 0; i < bills.length; i += 2) {
+      chunkedBills.push(bills.slice(i, i + 2));
+    }
+  }
+
   return (
     <div className="print-area font-['Nunito',sans-serif]">
-      {bills.map((order, index) => {
-        if (isA5) {
-          // A4 Landscape side-by-side
-          return (
-            <div
-              key={order.id}
-              className="w-[297mm] min-h-[210mm] flex flex-row bg-white" 
-              style={{ pageBreakInside: "avoid", pageBreakAfter: index === bills.length - 1 ? "auto" : "always" }}
-            >
-              <InvoiceContent order={order} isSmall={true} />
-              <InvoiceContent order={order} isSmall={true} />
-            </div>
-          );
-        }
-
-        // A4 Portrait
-        return (
+      {isA5 ? (
+        chunkedBills.map((pair, index) => (
+          <div
+            key={pair[0].id}
+            className="w-[297mm] min-h-[210mm] flex flex-row bg-white" 
+            style={{ pageBreakInside: "avoid", pageBreakAfter: index === chunkedBills.length - 1 ? "auto" : "always" }}
+          >
+            <InvoiceContent order={pair[0]} isSmall={true} />
+            {pair[1] ? (
+              <InvoiceContent order={pair[1]} isSmall={true} />
+            ) : (
+              <div className="flex flex-col flex-1 bg-[#FFFDF8] border-l border-[#F4EBE1]" />
+            )}
+          </div>
+        ))
+      ) : (
+        bills.map((order, index) => (
           <div
             key={order.id}
             className="w-[210mm] min-h-[297mm] flex flex-col bg-white"
@@ -337,8 +345,8 @@ export function PrintSheetA4({ bills, companyDetails, isA5 = false }: PrintSheet
           >
             <InvoiceContent order={order} isSmall={false} />
           </div>
-        );
-      })}
+        ))
+      )}
     </div>
   );
 }
