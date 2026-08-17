@@ -498,14 +498,7 @@ export function BillingPage() {
                 >
                   {isSubmitting ? "Processing..." : "Print & Complete"}
                 </Button>
-                <div className="flex gap-3">
-                  <Button variant="secondary" className="w-1/2" onClick={() => {}} disabled={isSubmitting}>
-                    Print Invoice
-                  </Button>
-                  <Button variant="outline" className="w-1/2" onClick={() => {}} disabled={isSubmitting}>
-                    Save Draft
-                  </Button>
-                </div>
+                
               </div>
             </div>
           </CardContent>

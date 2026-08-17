@@ -1,8 +1,15 @@
+
 import os
+import sys
 from supabase import create_client, Client
 from dotenv import load_dotenv
 
-load_dotenv()
+if getattr(sys, 'frozen', False):
+    application_path = sys._MEIPASS
+    env_path = os.path.join(application_path, '.env')
+    load_dotenv(dotenv_path=env_path)
+else:
+    load_dotenv()
 
 SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_SERVICE_KEY = os.getenv("SUPABASE_SERVICE_ROLE_KEY") or os.getenv("SUPABASE_SERVICE_KEY")
