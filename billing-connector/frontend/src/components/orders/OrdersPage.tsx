@@ -249,7 +249,7 @@ export function OrdersPage({ defaultFilter = "all" }: OrdersPageProps) {
                       />
                     </TableCell>
                     <TableCell className="font-mono text-xs font-semibold text-cocoa" title={order.id}>
-                      {`ORD-LV-${parseInt(order.id.replace(/-/g, '').substring(0, 6), 16).toString().padStart(6, '0')}`}
+                      {order.display_id || `ORD-LV-${parseInt(order.id.replace(/-/g, '').substring(0, 6), 16).toString().padStart(6, '0')}`}
                     </TableCell>
                     <TableCell>
                       <div className="flex flex-col">

@@ -26,7 +26,7 @@ export function PrintSheetA4({ bills, companyDetails, isA5 = false }: PrintSheet
       .toString()
       .padStart(6, "0");
     const invoiceNumber = `INV-LV-${numericHash}`;
-    const formattedOrderId = `ORD-LV-${numericHash}`;
+    const formattedOrderId = order.display_id || `ORD-LV-${numericHash}`;
     const orderDate = new Date(order.created_at).toLocaleDateString("en-GB", {
       day: "2-digit",
       month: "short",

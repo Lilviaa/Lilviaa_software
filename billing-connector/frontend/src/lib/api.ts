@@ -122,3 +122,13 @@ export async function markOrderAsPrinted(orderId: string): Promise<void> {
   });
   if (!res.ok) throw new Error("Failed to mark order as printed");
 }
+
+export async function createCustomProduct(payload: { name: string, price: number, gst_percentage: number }) {
+  const res = await fetch(`${API_BASE}/products/custom`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  if (!res.ok) throw new Error("Failed to create custom product");
+  return res.json();
+}

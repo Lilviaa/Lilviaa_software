@@ -6,7 +6,7 @@ import { Select } from "../ui/Select";
 import { SearchAutocomplete } from "../ui/SearchAutocomplete";
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from "../ui/Table";
 import { Trash2 } from "lucide-react";
-import { fetchCustomer, upsertCustomer, searchProducts, createOfflineOrder, fetchOrderById, fetchCompanySettings, ApiProduct } from "../../lib/api";
+import { fetchCustomer, upsertCustomer, searchProducts, createOfflineOrder, fetchOrderById, fetchCompanySettings, ApiProduct, createCustomProduct } from "../../lib/api";
 import { PrintSheetA4 } from "../orders/PrintSheetA4";
 import defaultLogo from "../../assets/Picsart_26-07-04_12-26-26-700.png";
 
@@ -42,6 +42,10 @@ export function BillingPage() {
   const [successMsg, setSuccessMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
   const [orderToPrint, setOrderToPrint] = useState<any>(null);
+  
+  const [showCustomModal, setShowCustomModal] = useState(false);
+  const [customItem, setCustomItem] = useState({ name: "", price: "", gst: "" });
+  const [isAddingCustom, setIsAddingCustom] = useState(false);
 
   const subtotal = items.reduce((sum, item) => sum + item.total, 0);
   const manualDiscountVal = parseFloat(manualDiscountInput) || 0;
@@ -106,6 +110,40 @@ export function BillingPage() {
       }
     } catch (e) {
       console.error(e);
+    }
+  };
+
+  const handleAddCustomItem = async () => {
+    if (!customItem.name || !customItem.price) return;
+    setIsAddingCustom(true);
+    try {
+      const data = await createCustomProduct({
+        name: customItem.name,
+        price: parseFloat(customItem.price),
+        gst_percentage: parseFloat(customItem.gst) || 0
+      });
+      
+      const newBillItem: BillItem = {
+        id: data.variant_id,
+        product_id: data.product_id,
+        product_name: data.name,
+        sku: "CUSTOM",
+        variant_id: data.variant_id,
+        size: "Custom",
+        stock: 1000,
+        quantity: 1,
+        unit_price: parseFloat(data.price),
+        total: parseFloat(data.price),
+        available_variants: []
+      };
+      
+      setItems(prev => [...prev, newBillItem]);
+      setShowCustomModal(false);
+      setCustomItem({ name: "", price: "", gst: "" });
+    } catch (e: any) {
+      setErrorMsg("Failed to create custom item");
+    } finally {
+      setIsAddingCustom(false);
     }
   };
 
@@ -289,7 +327,9 @@ export function BillingPage() {
             <CardTitle>Products</CardTitle>
           </CardHeader>
           <CardContent className="flex-1 flex flex-col gap-4">
-            <SearchAutocomplete<ApiProduct>
+            <div className="flex gap-4 items-start w-full">
+              <div className="flex-1">
+                <SearchAutocomplete<ApiProduct>
               placeholder="Search products by name or SKU..."
               options={searchResults}
               onSearchChange={handleSearchChange}
@@ -336,6 +376,11 @@ export function BillingPage() {
               }}
               onSelect={handleProductSelect}
             />
+              </div>
+              <Button onClick={() => setShowCustomModal(true)} variant="outline" className="h-10 mt-1 whitespace-nowrap">
+                Add Custom Item
+              </Button>
+            </div>
 
             <div className="flex-1 overflow-auto rounded-xl border border-sand">
               <Table>
@@ -509,6 +554,37 @@ export function BillingPage() {
       {orderToPrint && (
         <div className="hidden print:block absolute inset-0 bg-white z-[9999]">
           <PrintSheetA4 bills={[orderToPrint]} companyDetails={companySettings} is4Up={false} />
+        </div>
+      )}
+      {showCustomModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <Card className="w-full max-w-md bg-white">
+            <CardHeader>
+              <CardTitle>Add Custom Item</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-4">
+              <div>
+                <label className="text-sm font-medium mb-1 block">Item Name</label>
+                <Input value={customItem.name} onChange={e => setCustomItem({...customItem, name: e.target.value})} placeholder="E.g. Alteration Charge" />
+              </div>
+              <div>
+                <label className="text-sm font-medium mb-1 block">Price (₹)</label>
+                <Input type="number" value={customItem.price} onChange={e => setCustomItem({...customItem, price: e.target.value})} placeholder="0.00" />
+              </div>
+              {companySettings?.enable_gst && (
+                <div>
+                  <label className="text-sm font-medium mb-1 block">GST % (Optional)</label>
+                  <Input type="number" value={customItem.gst} onChange={e => setCustomItem({...customItem, gst: e.target.value})} placeholder="E.g. 5" />
+                </div>
+              )}
+              <div className="flex justify-end gap-2 mt-4">
+                <Button variant="ghost" onClick={() => setShowCustomModal(false)}>Cancel</Button>
+                <Button onClick={handleAddCustomItem} disabled={!customItem.name || !customItem.price || isAddingCustom}>
+                  {isAddingCustom ? "Adding..." : "Add to Bill"}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
         </div>
       )}
     </>

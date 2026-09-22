@@ -1,4 +1,4 @@
-import { ReactNode, useState, useEffect } from 'react';
+import { ReactNode } from 'react';
 import { Sidebar, PageType } from './Sidebar';
 import { Titlebar } from './Titlebar';
 
