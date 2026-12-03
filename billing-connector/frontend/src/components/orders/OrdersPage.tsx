@@ -5,7 +5,7 @@ import { Button } from "../ui/Button";
 import { Drawer } from "../ui/Drawer";
 import { EmptyState } from "../ui/EmptyState";
 import { FileText, Eye, Printer, RefreshCw, Search } from "lucide-react";
-import { fetchOrders, fetchCompanySettings, markOrderAsPrinted } from "../../lib/api";
+import { fetchOrders, fetchCompanySettings, markOrderAsPrinted, updateOrderShipping } from "../../lib/api";
 import { PrintPreviewModal } from "./PrintPreviewModal";
 
 interface OrdersPageProps {
@@ -26,6 +26,9 @@ export function OrdersPage({ defaultFilter = "all" }: OrdersPageProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [dateFilter, setDateFilter] = useState("");
+  const [drawerCourier, setDrawerCourier] = useState("");
+  const [drawerTracking, setDrawerTracking] = useState("");
+  const [savingShipping, setSavingShipping] = useState(false);
   
   // Debounce search
   useEffect(() => {
@@ -68,7 +71,29 @@ export function OrdersPage({ defaultFilter = "all" }: OrdersPageProps) {
 
   const handlePreview = (order: any) => {
     setSelectedOrder(order);
+    setDrawerCourier(order.courier_name || "");
+    setDrawerTracking(order.tracking_number || order.awb_code || "");
     setIsDrawerOpen(true);
+  };
+
+  const handleSaveDrawerShipping = async () => {
+    if (!selectedOrder) return;
+    setSavingShipping(true);
+    try {
+      const res = await updateOrderShipping(selectedOrder.id, {
+        courier_name: drawerCourier || "",
+        tracking_number: drawerTracking.trim(),
+      });
+      if (res.order) {
+        const merged = { ...selectedOrder, courier_name: res.order.courier_name, tracking_number: res.order.tracking_number };
+        setSelectedOrder(merged);
+        setOrders(prev => prev.map(o => (o.id === merged.id ? merged : o)));
+      }
+    } catch (e) {
+      console.error("Failed to save shipping details:", e);
+    } finally {
+      setSavingShipping(false);
+    }
   };
 
   const handlePrint = (orderIdsToPrint: string[]) => {
@@ -351,6 +376,36 @@ export function OrdersPage({ defaultFilter = "all" }: OrdersPageProps) {
               </div>
             </div>
 
+            <div className="flex flex-col gap-3 rounded-2xl bg-cream p-4 border border-sand">
+              <h3 className="font-semibold text-sm uppercase tracking-wider text-cocoa/50">Courier & Tracking</h3>
+              <select
+                value={drawerCourier}
+                onChange={(e) => setDrawerCourier(e.target.value)}
+                className="w-full rounded-xl border border-sand bg-white px-3 py-2 text-sm text-cocoa focus:outline-none focus:ring-2 focus:ring-primary/40"
+              >
+                <option value="">Default (DTDC for online)</option>
+                <option value="ST Courier">ST Courier</option>
+                <option value="DTDC">DTDC</option>
+                {selectedOrder.courier_name &&
+                  selectedOrder.courier_name !== "ST Courier" &&
+                  selectedOrder.courier_name !== "DTDC" && (
+                    <option value={selectedOrder.courier_name}>
+                      {selectedOrder.courier_name} (Legacy)
+                    </option>
+                  )}
+              </select>
+              <input
+                type="text"
+                value={drawerTracking}
+                onChange={(e) => setDrawerTracking(e.target.value)}
+                placeholder="Tracking / Consignment No. (Optional)"
+                className="w-full rounded-xl border border-sand bg-white px-3 py-2 text-sm text-cocoa focus:outline-none focus:ring-2 focus:ring-primary/40"
+              />
+              <Button variant="outline" size="sm" onClick={handleSaveDrawerShipping} disabled={savingShipping}>
+                {savingShipping ? "Saving..." : "Save Shipping Details"}
+              </Button>
+            </div>
+
             <div className="flex flex-col gap-3 mt-4">
               <Button className="w-full" onClick={() => handlePrint([selectedOrder.id])}>
                 <Printer className="mr-2 h-4 w-4" /> Print Invoice
@@ -366,6 +421,12 @@ export function OrdersPage({ defaultFilter = "all" }: OrdersPageProps) {
           companySettings={companySettings}
           onClose={() => setIsPrintPreviewOpen(false)}
           onPrintComplete={handlePrintComplete}
+          onShippingUpdated={(updated) => {
+            setOrders(prev => prev.map(o => {
+              const found = updated.find(u => u.id === o.id);
+              return found ? { ...o, courier_name: found.courier_name, tracking_number: found.tracking_number } : o;
+            }));
+          }}
         />
       )}
     </div>

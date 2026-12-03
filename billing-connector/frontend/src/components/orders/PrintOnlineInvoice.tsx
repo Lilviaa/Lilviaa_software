@@ -40,7 +40,10 @@ export function PrintOnlineInvoice({ bills, companyDetails }: PrintOnlineInvoice
           paymentMethodLabel = "Cash on Delivery";
         }
         
-        const shippingMethod = order.courier_name || "Shiprocket";
+        // Backward-compatible: preserves legacy courier_name (including old Shiprocket/Ekart orders);
+        // defaults to DTDC instead of Shiprocket when unset.
+        const shippingMethod = order.courier_name || "DTDC";
+        const trackingNumber = order.tracking_number || order.awb_code || "";
         const items = order.order_items || [];
         
         const subtotal = order.subtotal !== undefined ? order.subtotal : items.reduce((sum: number, item: any) => sum + (item.quantity * item.unit_price), 0);
@@ -151,6 +154,9 @@ export function PrintOnlineInvoice({ bills, companyDetails }: PrintOnlineInvoice
               <div className="text-center flex-1">
                 <div className="text-[10px] font-extrabold uppercase tracking-widest text-[#8C6D56] mb-1">Shipping Partner</div>
                 <div className="font-bold text-sm text-[#5C3A21]">{shippingMethod}</div>
+                {trackingNumber && (
+                  <div className="text-[10px] font-semibold text-[#8C6D56] mt-0.5">Track: {trackingNumber}</div>
+                )}
               </div>
             </div>
 

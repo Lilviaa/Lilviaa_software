@@ -46,6 +46,8 @@ export interface OfflineOrderPayload {
   grand_total: number;
   payment_method: string;
   cashier_id?: string;
+  courier_name?: string | null;
+  tracking_number?: string | null;
   items: OfflineOrderItemPayload[];
 }
 
@@ -121,6 +123,19 @@ export async function markOrderAsPrinted(orderId: string): Promise<void> {
     method: "PATCH"
   });
   if (!res.ok) throw new Error("Failed to mark order as printed");
+}
+
+export async function updateOrderShipping(
+  orderId: string,
+  payload: { courier_name?: string | null; tracking_number?: string | null }
+): Promise<{ status: string; order?: any }> {
+  const res = await fetch(`${API_BASE}/orders/${orderId}/shipping`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error("Failed to update order shipping details");
+  return res.json();
 }
 
 export async function createCustomProduct(payload: { name: string, price: number, gst_percentage: number }) {

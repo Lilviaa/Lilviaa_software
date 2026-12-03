@@ -106,6 +106,14 @@ export function ThermalPrintSheet({ bills, companyDetails, paperSize = "80mm" }:
                   {order.offline_customer_phone && ` (${order.offline_customer_phone})`}
                 </div>
               )}
+              {(order.courier_name || order.tracking_number || order.awb_code) && (
+                <div className="mt-1">
+                  {order.courier_name && <span>Courier: {order.courier_name}</span>}
+                  {(order.tracking_number || order.awb_code) && (
+                    <span>{order.courier_name ? " | " : ""}Track: {order.tracking_number || order.awb_code}</span>
+                  )}
+                </div>
+              )}
             </div>
 
             <div className="w-full border-t border-dashed border-black my-2"></div>

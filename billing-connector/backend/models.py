@@ -33,7 +33,13 @@ class OfflineOrderCreate(BaseModel):
     grand_total: float
     payment_method: str = Field(pattern="^(upi|card|netbanking|cod|cash)$")
     cashier_id: Optional[str] = None
+    courier_name: Optional[str] = None
+    tracking_number: Optional[str] = None
     items: List[OfflineOrderItem]
+
+class OrderShippingUpdate(BaseModel):
+    courier_name: Optional[str] = None
+    tracking_number: Optional[str] = None
 
 class OrderResponse(BaseModel):
     order_id: UUID

@@ -49,7 +49,10 @@ export function PrintSheetA4({ bills, companyDetails, isA5 = false }: PrintSheet
     else if (order.payment_method === "netbanking") paymentMethodLabel = "Net Banking";
     else if (order.payment_method === "razorpay") paymentMethodLabel = "Razorpay (Online)";
 
-    const shippingMethod = "DTDC";
+    // Backward-compatible: preserves existing courier_name (including legacy orders) and defaults online orders to DTDC.
+    const shippingMethod = order.courier_name || (isOnline ? "DTDC" : "");
+    const trackingNumber = order.tracking_number || order.awb_code || "";
+    const showShipping = isOnline || Boolean(shippingMethod) || Boolean(trackingNumber);
     const items = order.order_items || [];
 
     const subtotal = order.subtotal || 0;
@@ -158,7 +161,7 @@ export function PrintSheetA4({ bills, companyDetails, isA5 = false }: PrintSheet
         </div>
 
         {/* COMPACT STATUS ROW */}
-        <div className={`bg-[#FCF8F2] border border-gray-400 rounded-lg p-3 grid ${isOnline ? 'grid-cols-3' : 'grid-cols-2'} gap-2 text-center print:break-inside-avoid`}>
+        <div className={`bg-[#FCF8F2] border border-gray-400 rounded-lg p-3 grid ${showShipping ? (isOnline ? 'grid-cols-3' : 'grid-cols-3') : 'grid-cols-2'} gap-2 text-center print:break-inside-avoid`}>
           <div>
             <strong className="text-gray-800 uppercase tracking-wide text-[9px] block mb-0.5">Payment Method</strong>
             <span className={`font-bold ${isSmall ? 'text-[10px]' : 'text-xs'}`}>{paymentMethodLabel}</span>
@@ -172,13 +175,27 @@ export function PrintSheetA4({ bills, companyDetails, isA5 = false }: PrintSheet
               <div>
                 <strong className="text-gray-800 uppercase tracking-wide text-[9px] block mb-0.5">Shipping Partner</strong>
                 <span className={`font-bold ${isSmall ? 'text-[10px]' : 'text-xs'}`}>{shippingMethod}</span>
+                {trackingNumber && (
+                  <span className="block text-[9px] text-gray-700 mt-0.5">Track: {trackingNumber}</span>
+                )}
               </div>
             </>
           ) : (
-            <div>
-              <strong className="text-gray-800 uppercase tracking-wide text-[9px] block mb-0.5">Payment Type</strong>
-              <span className={`font-bold ${isSmall ? 'text-[10px]' : 'text-xs'}`}>Retail POS</span>
-            </div>
+            <>
+              <div>
+                <strong className="text-gray-800 uppercase tracking-wide text-[9px] block mb-0.5">Payment Type</strong>
+                <span className={`font-bold ${isSmall ? 'text-[10px]' : 'text-xs'}`}>Retail POS</span>
+              </div>
+              {showShipping && (
+                <div>
+                  <strong className="text-gray-800 uppercase tracking-wide text-[9px] block mb-0.5">Shipping Partner</strong>
+                  <span className={`font-bold ${isSmall ? 'text-[10px]' : 'text-xs'}`}>{shippingMethod || "-"}</span>
+                  {trackingNumber && (
+                    <span className="block text-[9px] text-gray-700 mt-0.5">Track: {trackingNumber}</span>
+                  )}
+                </div>
+              )}
+            </>
           )}
         </div>
 

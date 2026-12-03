@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException
 from database import supabase
-from models import OfflineOrderCreate, OrderResponse
+from models import OfflineOrderCreate, OrderResponse, OrderShippingUpdate
 from datetime import datetime
 
 router = APIRouter(prefix="/api/orders", tags=["orders"])
@@ -69,6 +69,25 @@ async def mark_order_as_printed(order_id: str):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+@router.patch("/{order_id}/shipping")
+async def update_order_shipping(order_id: str, payload: OrderShippingUpdate):
+    try:
+        update_data = {}
+        if payload.courier_name is not None:
+            update_data["courier_name"] = payload.courier_name.strip() or None
+        if payload.tracking_number is not None:
+            update_data["tracking_number"] = payload.tracking_number.strip() or None
+        if not update_data:
+            return {"status": "no_changes"}
+        response = supabase.table("orders").update(update_data).eq("id", order_id).execute()
+        if len(response.data) == 0:
+            raise HTTPException(status_code=404, detail="Order not found")
+        return {"status": "success", "order": response.data[0]}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
 @router.get("/{order_id}")
 async def get_order(order_id: str):
     response = supabase.table("orders").select("*, order_items(*, product_variants(*, products(name)))").eq("id", order_id).single().execute()
@@ -90,15 +109,21 @@ async def create_offline_order(order: OfflineOrderCreate):
         response = supabase.rpc("create_offline_order", rpc_payload).execute()
         order_id = response.data
         
-        # Update order with the extra financial fields since the RPC doesn't accept them
-        supabase.table("orders").update({
+        # Update order with the extra financial and optional shipping fields since the RPC doesn't accept them
+        update_fields = {
             "subtotal": order.subtotal,
             "discount_amount": order.discount_amount,
             "taxable_amount": order.taxable_amount,
             "shipping_amount": order.shipping_amount,
             "gst_percentage": order.gst_percentage,
             "gst_amount": order.gst_amount,
-        }).eq("id", order_id).execute()
+        }
+        if order.courier_name is not None:
+            update_fields["courier_name"] = order.courier_name.strip() or None
+        if order.tracking_number is not None:
+            update_fields["tracking_number"] = order.tracking_number.strip() or None
+
+        supabase.table("orders").update(update_fields).eq("id", order_id).execute()
         
         return OrderResponse(order_id=order_id)
     except Exception as e:

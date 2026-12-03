@@ -32,6 +32,8 @@ export function BillingPage() {
   
   // Explicit Payment Method State
   const [paymentMethod, setPaymentMethod] = useState("");
+  const [courierName, setCourierName] = useState("");
+  const [trackingNumber, setTrackingNumber] = useState("");
   
   // Manual discount state
   const [discountType, setDiscountType] = useState<"fixed" | "percentage">("fixed");
@@ -83,6 +85,8 @@ export function BillingPage() {
         setCustomer({ name: "", phone: "", address: "", gst: "" });
         setItems([]);
         setPaymentMethod("");
+        setCourierName("");
+        setTrackingNumber("");
         setManualDiscountInput("");
         setTimeout(() => setSuccessMsg(""), 3000);
         window.removeEventListener("afterprint", onAfterPrint);
@@ -261,6 +265,8 @@ export function BillingPage() {
         gst_amount: gst,
         grand_total: grandTotal,
         payment_method: paymentMethod,
+        courier_name: courierName || null,
+        tracking_number: trackingNumber.trim() || null,
         items: items.map(i => ({
           product_variant_id: i.variant_id,
           quantity: i.quantity,
@@ -512,6 +518,27 @@ export function BillingPage() {
 
             <div className="mt-auto pt-4 flex flex-col gap-4 border-t border-sand">
               
+              {/* Courier Partner (Optional for dispatched POS orders) */}
+              <div className="flex flex-col gap-2">
+                <label className="text-sm font-semibold text-cocoa">Courier Partner <span className="text-xs font-normal text-cocoa/60">(Optional)</span></label>
+                <Select
+                  value={courierName}
+                  onChange={(e) => setCourierName(e.target.value)}
+                  options={[
+                    { value: "", label: "None (In-Store Pickup)" },
+                    { value: "ST Courier", label: "ST Courier" },
+                    { value: "DTDC", label: "DTDC" },
+                  ]}
+                />
+                {courierName && (
+                  <Input
+                    placeholder="Tracking / Consignment No. (Optional)"
+                    value={trackingNumber}
+                    onChange={(e) => setTrackingNumber(e.target.value)}
+                  />
+                )}
+              </div>
+
               {/* Payment Method - Explicit Selection Required */}
               <div className="flex flex-col gap-2">
                 <label className="text-sm font-semibold text-cocoa">Payment Method <span className="text-red-500">*</span></label>
