@@ -17,15 +17,44 @@ jobs:
         shell: pwsh
         run: |
           $tag = "${{ github.ref_name }}"
-          $ver = $tag.TrimStart("v")
-          $changelog = Get-Content CHANGELOG.md -Raw
-          $pattern = "(?ms)^## \[\Q$ver\E\].*?(?=^## \[|\z)"
-          if ($changelog -match $pattern) {
-            $body = $Matches[0].Trim()
+          $ver = if ($tag.StartsWith("v")) { $tag.Substring(1) } else { $tag }
+          $notesFile = "release_notes.md"
+          $collected = [System.Collections.Generic.List[string]]::new()
+          $collecting = $false
+          $found = $false
+
+          if (Test-Path "CHANGELOG.md") {
+            $lines = Get-Content -Path "CHANGELOG.md" -Encoding utf8
+            foreach ($line in $lines) {
+              if (-not $collecting) {
+                if ($line.StartsWith("## [$ver]")) {
+                  $collecting = $true
+                  $found = $true
+                }
+              } else {
+                if ($line.StartsWith("## [")) {
+                  break
+                }
+                $collected.Add($line)
+              }
+            }
           } else {
+            Write-Warning "CHANGELOG.md not found. Falling back to 'Release $tag'."
+          }
+
+          $body = ($collected -join "`n").Trim()
+          if (-not $found -or [string]::IsNullOrWhiteSpace($body)) {
+            Write-Warning "Release notes section '## [$ver]' not found or empty in CHANGELOG.md. Falling back to 'Release $tag'."
             $body = "Release $tag"
           }
-          $body | Out-File -FilePath release_notes.md -Encoding utf8
+
+          Set-Content -Path $notesFile -Value $body -Encoding utf8
+          if ($env:GITHUB_ENV) {
+            "RELEASE_NOTES_PATH=$notesFile" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          }
+          if ($env:GITHUB_OUTPUT) {
+            "notes_file=$notesFile" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          }
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
