@@ -147,3 +147,53 @@ export async function createCustomProduct(payload: { name: string, price: number
   if (!res.ok) throw new Error("Failed to create custom product");
   return res.json();
 }
+
+export async function softDeleteOrders(payload: {
+  order_ids: string[];
+  password?: string;
+  reason?: string;
+}): Promise<{ status: string; deleted_ids: string[] }> {
+  const res = await fetch(`${API_BASE}/orders/delete`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || "Failed to delete orders");
+  }
+  return res.json();
+}
+
+export async function restoreOrders(orderIds: string[]): Promise<{ status: string; restored_ids: string[] }> {
+  const res = await fetch(`${API_BASE}/orders/restore`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ order_ids: orderIds }),
+  });
+  if (!res.ok) throw new Error("Failed to restore orders");
+  return res.json();
+}
+
+export async function purgeOrders(payload: {
+  order_ids: string[];
+  delete_remote: boolean;
+  password?: string;
+}): Promise<{ status: string; purged_ids: string[]; remote_deleted: boolean }> {
+  const res = await fetch(`${API_BASE}/orders/purge`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || "Failed to permanently delete orders");
+  }
+  return res.json();
+}
+
+export async function fetchDeletionAuditLog(limit = 100): Promise<any[]> {
+  const res = await fetch(`${API_BASE}/orders/audit-log?limit=${limit}`);
+  if (!res.ok) throw new Error("Failed to fetch deletion audit log");
+  return res.json();
+}

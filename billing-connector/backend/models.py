@@ -41,6 +41,19 @@ class OrderShippingUpdate(BaseModel):
     courier_name: Optional[str] = None
     tracking_number: Optional[str] = None
 
+class OrderDeleteRequest(BaseModel):
+    order_ids: List[str]
+    password: Optional[str] = None
+    reason: Optional[str] = None
+
+class OrderRestoreRequest(BaseModel):
+    order_ids: List[str]
+
+class OrderPurgeRequest(BaseModel):
+    order_ids: List[str]
+    delete_remote: bool = False
+    password: Optional[str] = None
+
 class OrderResponse(BaseModel):
     order_id: UUID
 

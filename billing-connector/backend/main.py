@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from routers import customers, products, orders, settings, backup
+from local_db import run_local_migrations
 
 app = FastAPI(title="Lilviaa Offline Billing Backend")
 
@@ -11,6 +12,9 @@ scheduler = AsyncIOScheduler()
 
 @app.on_event("startup")
 async def start_scheduler():
+    applied = run_local_migrations()
+    if applied:
+        print(f"Applied local SQLite migrations: {applied}")
     scheduler.start()
     # Schedule the backup to run every day at midnight (or immediately if you prefer)
     scheduler.add_job(backup.trigger_backup, "cron", hour=0, minute=0)

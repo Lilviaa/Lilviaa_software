@@ -1,49 +1,51 @@
 from fastapi import APIRouter, HTTPException
 from database import supabase
-from models import OfflineOrderCreate, OrderResponse, OrderShippingUpdate
-from datetime import datetime
+from local_db import (
+    get_deletion_audit_log,
+    get_hidden_order_ids,
+    get_trash_orders,
+    is_app_password_configured,
+    purge_orders_locally,
+    restore_orders,
+    soft_delete_orders,
+    verify_app_password,
+)
+from models import (
+    OfflineOrderCreate,
+    OrderDeleteRequest,
+    OrderPurgeRequest,
+    OrderResponse,
+    OrderRestoreRequest,
+    OrderShippingUpdate,
+)
+from datetime import datetime, timedelta, timezone
 
 router = APIRouter(prefix="/api/orders", tags=["orders"])
 
-from datetime import datetime, timedelta, timezone
 
-@router.get("/")
-async def get_orders(source: str = None, search: str = None, date: str = None):
-    req = supabase.table("orders").select("*, order_items(*, product_variants(*, products(name)))").order("created_at", desc=True)
-    if source == "printed":
-        req = req.eq("order_source", "online").eq("is_printed", True)
-    elif source == "online":
-        # Usually we only want to show unprinted online orders in the 'online' tab
-        # Use or_ to handle both False and NULL values for backward compatibility
-        req = req.eq("order_source", "online").or_("is_printed.is.null,is_printed.eq.false")
-    elif source == "online_all":
-        req = req.eq("order_source", "online")
-    elif source == "offline":
-        req = req.eq("order_source", "offline").or_("is_printed.is.null,is_printed.eq.false")
-    elif source == "offline_all":
-        req = req.eq("order_source", "offline")
-    elif source == "offline_printed":
-        req = req.eq("order_source", "offline").eq("is_printed", True)
-        
+def is_order_deletable(order: dict) -> bool:
+    """Allow deleting only cancelled orders or unprinted pending orders."""
+    status = str(order.get("status") or "").strip().lower()
+    is_printed = bool(order.get("is_printed"))
+    if status == "cancelled":
+        return True
+    if status == "pending" and not is_printed:
+        return True
+    return False
+
+
+def _filter_orders_by_search_and_date(data: list, search: str = None, date: str = None) -> list:
+    result = data
     if date:
-        # date format "YYYY-MM-DD"
-        start_date = f"{date}T00:00:00Z"
-        end_date = f"{date}T23:59:59Z"
-        req = req.gte("created_at", start_date).lte("created_at", end_date)
-    elif not search and source in ["printed", "online_all", "offline_all", "offline_printed"]:
-        # By default, restrict 'all' and 'printed' tabs to last 24h unless searched
-        twenty_four_hours_ago = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
-        req = req.gte("created_at", twenty_four_hours_ago)
-
-    response = req.execute()
-    data = response.data
-    
+        result = [o for o in result if str(o.get("created_at") or "").startswith(date)]
     if search:
         search_lower = search.lower()
         filtered_data = []
-        for order in data:
+        for order in result:
             match = False
-            if search_lower in order.get("id", "").lower():
+            if search_lower in str(order.get("id") or "").lower():
+                match = True
+            elif search_lower in str(order.get("display_id") or "").lower():
                 match = True
             elif search_lower in (order.get("offline_customer_name") or "").lower():
                 match = True
@@ -56,8 +58,108 @@ async def get_orders(source: str = None, search: str = None, date: str = None):
             if match:
                 filtered_data.append(order)
         return filtered_data
+    return result
+
+
+@router.get("/")
+async def get_orders(source: str = None, search: str = None, date: str = None):
+    if source in ("trash", "trash_online", "trash_offline"):
+        trashed = get_trash_orders()
+        if source == "trash_online":
+            trashed = [o for o in trashed if o.get("order_source") == "online"]
+        elif source == "trash_offline":
+            trashed = [o for o in trashed if o.get("order_source") == "offline"]
+        return _filter_orders_by_search_and_date(trashed, search=search, date=date)
+
+    req = supabase.table("orders").select("*, order_items(*, product_variants(*, products(name)))").order("created_at", desc=True)
+    if source == "printed":
+        req = req.eq("order_source", "online").eq("is_printed", True)
+    elif source == "online":
+        req = req.eq("order_source", "online").or_("is_printed.is.null,is_printed.eq.false")
+    elif source == "online_all":
+        req = req.eq("order_source", "online")
+    elif source == "offline":
+        req = req.eq("order_source", "offline").or_("is_printed.is.null,is_printed.eq.false")
+    elif source == "offline_all":
+        req = req.eq("order_source", "offline")
+    elif source == "offline_printed":
+        req = req.eq("order_source", "offline").eq("is_printed", True)
         
-    return data
+    if date:
+        start_date = f"{date}T00:00:00Z"
+        end_date = f"{date}T23:59:59Z"
+        req = req.gte("created_at", start_date).lte("created_at", end_date)
+    elif not search and source in ["printed", "online_all", "offline_all", "offline_printed"]:
+        twenty_four_hours_ago = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
+        req = req.gte("created_at", twenty_four_hours_ago)
+
+    response = req.execute()
+    hidden_ids = get_hidden_order_ids()
+    data = [o for o in response.data if o.get("id") not in hidden_ids]
+    return _filter_orders_by_search_and_date(data, search=search)
+
+
+@router.get("/audit-log")
+async def get_audit_log(limit: int = 100):
+    return get_deletion_audit_log(limit=limit)
+
+
+@router.post("/delete")
+async def soft_delete_order_batch(payload: OrderDeleteRequest):
+    if not payload.order_ids:
+        raise HTTPException(status_code=400, detail="No order IDs provided")
+
+    is_bulk = len(payload.order_ids) > 1
+    if is_bulk and is_app_password_configured():
+        if not verify_app_password(payload.password):
+            raise HTTPException(status_code=403, detail="Valid app password is required for bulk delete")
+
+    res = supabase.table("orders").select("*, order_items(*, product_variants(*, products(name)))").in_("id", payload.order_ids).execute()
+    found_orders = res.data or []
+    if not found_orders:
+        raise HTTPException(status_code=404, detail="No matching orders found")
+
+    ineligible = [o.get("display_id") or o.get("id") for o in found_orders if not is_order_deletable(o)]
+    if ineligible:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Cannot delete paid/completed/printed orders unless cancelled: {', '.join(map(str, ineligible))}",
+        )
+
+    deleted_ids = soft_delete_orders(found_orders, reason=payload.reason)
+    return {"status": "success", "deleted_ids": deleted_ids}
+
+
+@router.post("/restore")
+async def restore_order_batch(payload: OrderRestoreRequest):
+    if not payload.order_ids:
+        raise HTTPException(status_code=400, detail="No order IDs provided")
+    restored_ids = restore_orders(payload.order_ids)
+    return {"status": "success", "restored_ids": restored_ids}
+
+
+@router.post("/purge")
+async def purge_order_batch(payload: OrderPurgeRequest):
+    if not payload.order_ids:
+        raise HTTPException(status_code=400, detail="No order IDs provided")
+
+    if is_app_password_configured() and not verify_app_password(payload.password):
+        raise HTTPException(status_code=403, detail="Valid app password is required for permanent deletion")
+
+    remote_deleted = False
+    if payload.delete_remote:
+        try:
+            supabase.table("order_items").delete().in_("order_id", payload.order_ids).execute()
+            supabase.table("orders").delete().in_("id", payload.order_ids).execute()
+            remote_deleted = True
+        except Exception as e:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Remote Supabase delete failed (orders may have payment/FK references): {e}",
+            )
+
+    purged_ids = purge_orders_locally(payload.order_ids, remote_deleted=remote_deleted)
+    return {"status": "success", "purged_ids": purged_ids, "remote_deleted": remote_deleted}
 
 @router.patch("/{order_id}/print")
 async def mark_order_as_printed(order_id: str):
