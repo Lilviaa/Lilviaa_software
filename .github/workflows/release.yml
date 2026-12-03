@@ -9,6 +9,19 @@ jobs:
   build-and-publish:
     runs-on: windows-latest
     steps:
+      - name: Validate required CI secrets
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          RELEASES_REPO_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:TAURI_SIGNING_PRIVATE_KEY)) {
+            throw "Missing required secret TAURI_SIGNING_PRIVATE_KEY. Configure it in Repository Settings -> Secrets and variables -> Actions."
+          }
+          if ([string]::IsNullOrWhiteSpace($env:RELEASES_REPO_TOKEN)) {
+            throw "Missing required secret RELEASES_REPO_TOKEN. Configure a PAT with contents:write on kamalesh-io/Lilviaa_software-releases."
+          }
+
       - name: Checkout source repository
         uses: actions/checkout@v4
 
@@ -18,7 +31,7 @@ jobs:
         run: |
           $tag = "${{ github.ref_name }}"
           $ver = if ($tag.StartsWith("v")) { $tag.Substring(1) } else { $tag }
-          $notesFile = "release_notes.md"
+          $notesFile = Join-Path (Get-Location) "release_notes.md"
           $collected = [System.Collections.Generic.List[string]]::new()
           $collecting = $false
           $found = $false
@@ -71,46 +84,88 @@ jobs:
 
       - name: Install frontend & Tauri dependencies
         working-directory: billing-connector
+        shell: pwsh
         run: |
           npm ci
+          if ($LASTEXITCODE -ne 0) { throw "npm ci (billing-connector) failed with exit code $LASTEXITCODE" }
           npm ci --prefix frontend
+          if ($LASTEXITCODE -ne 0) { throw "npm ci (frontend) failed with exit code $LASTEXITCODE" }
 
       - name: Build Python sidecar (without bundling .env)
         working-directory: billing-connector
         shell: pwsh
         run: |
           python -m venv .venv
+          if ($LASTEXITCODE -ne 0) { throw "python -m venv failed with exit code $LASTEXITCODE" }
+
           .\.venv\Scripts\pip.exe install -r backend\requirements.txt pyinstaller
+          if ($LASTEXITCODE -ne 0) { throw "pip install failed with exit code $LASTEXITCODE" }
+
           Push-Location backend
-          ..\.venv\Scripts\pyinstaller.exe --noconfirm app-backend.spec
-          Pop-Location
+          try {
+            ..\.venv\Scripts\pyinstaller.exe --noconfirm app-backend.spec
+            if ($LASTEXITCODE -ne 0) { throw "pyinstaller failed with exit code $LASTEXITCODE" }
+          } finally {
+            Pop-Location
+          }
+
+          if (-not (Test-Path "backend\dist\app-backend.exe")) {
+            throw "Expected sidecar binary backend\dist\app-backend.exe was not produced."
+          }
           New-Item -ItemType Directory -Force -Path src-tauri\binaries | Out-Null
           Copy-Item backend\dist\app-backend.exe src-tauri\binaries\app-backend-x86_64-pc-windows-msvc.exe -Force
 
       - name: Build signed Tauri installer and updater artifacts
         working-directory: billing-connector
+        shell: pwsh
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: npm run tauri build
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+        run: |
+          npm run tauri build
+          if ($LASTEXITCODE -ne 0) { throw "npm run tauri build (cargo / tauri bundler) failed with exit code $LASTEXITCODE" }
 
-      - name: Generate latest.json and publish to public releases-only repository
+      - name: Stage no-space assets and upload to draft release
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
         run: |
           $tag = "${{ github.ref_name }}"
-          $ver = $tag.TrimStart("v")
+          $ver = if ($tag.StartsWith("v")) { $tag.Substring(1) } else { $tag }
           $releasesRepo = "kamalesh-io/Lilviaa_software-releases"
+          $notesPath = $env:RELEASE_NOTES_PATH
+          if ([string]::IsNullOrWhiteSpace($notesPath) -or -not (Test-Path $notesPath)) {
+            throw "RELEASE_NOTES_PATH is missing or does not exist: '$notesPath'"
+          }
+
           $nsisDir = "billing-connector\src-tauri\target\release\bundle\nsis"
-          $exe = Get-ChildItem $nsisDir -Filter "*-setup.exe" | Select-Object -First 1
-          $sig = Get-ChildItem $nsisDir -Filter "*-setup.exe.sig" | Select-Object -First 1
+          $exe = Get-ChildItem -Path $nsisDir -Filter "*-setup.exe" | Select-Object -First 1
+          $sig = Get-ChildItem -Path $nsisDir -Filter "*-setup.exe.sig" | Select-Object -First 1
           if (-not $exe -or -not $sig) {
             throw "Missing NSIS installer or .sig updater artifact in $nsisDir"
           }
-          $sigContent = (Get-Content $sig.FullName -Raw).Trim()
+
+          $stageDir = Join-Path (Get-Location) "release-artifacts"
+          New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
+
+          $assetExeName = "Lilviaa-Billing_${ver}_x64-setup.exe"
+          $assetSigName = "${assetExeName}.sig"
+          $stagedExe = Join-Path $stageDir $assetExeName
+          $stagedSig = Join-Path $stageDir $assetSigName
+          $latestJsonPath = Join-Path $stageDir "latest.json"
+
+          Copy-Item -Path $exe.FullName -Destination $stagedExe -Force
+          Copy-Item -Path $sig.FullName -Destination $stagedSig -Force
+
+          $sigContent = (Get-Content -Path $stagedSig -Raw -Encoding utf8).Trim()
+          if ([string]::IsNullOrWhiteSpace($sigContent)) {
+            throw "Signature file $stagedSig is empty."
+          }
+
           $pubDate = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
-          $notes = (Get-Content release_notes.md -Raw).Trim()
+          $notes = (Get-Content -Path $notesPath -Raw -Encoding utf8).Trim()
+          $downloadUrl = "https://github.com/$releasesRepo/releases/download/$tag/$assetExeName"
+
           $latestObj = @{
             version = $ver
             notes = $notes
@@ -118,12 +173,35 @@ jobs:
             platforms = @{
               "windows-x86_64" = @{
                 signature = $sigContent
-                url = "https://github.com/$releasesRepo/releases/download/$tag/$($exe.Name)"
+                url = $downloadUrl
               }
             }
           }
-          $latestObj | ConvertTo-Json -Depth 5 | Out-File -FilePath latest.json -Encoding utf8
-          gh release create $tag $exe.FullName $sig.FullName latest.json `
-            --repo $releasesRepo `
-            --title "Lilviaa Billing $tag" `
-            --notes-file release_notes.md
+          $latestObj | ConvertTo-Json -Depth 5 | Set-Content -Path $latestJsonPath -Encoding utf8
+
+          $ErrorActionPreference = "Continue"
+          gh release view $tag --repo $releasesRepo *> $null
+          $releaseExists = ($LASTEXITCODE -eq 0)
+          $ErrorActionPreference = "Stop"
+
+          if ($releaseExists) {
+            Write-Host "Release $tag already exists on $releasesRepo; updating draft metadata and clobbering assets..."
+            gh release edit $tag --repo $releasesRepo --title "Lilviaa Billing $tag" --notes-file $notesPath --draft
+            if ($LASTEXITCODE -ne 0) { throw "gh release edit (draft) failed with exit code $LASTEXITCODE" }
+          } else {
+            gh release create $tag --repo $releasesRepo --title "Lilviaa Billing $tag" --notes-file $notesPath --draft
+            if ($LASTEXITCODE -ne 0) { throw "gh release create (draft) failed with exit code $LASTEXITCODE" }
+          }
+
+          gh release upload $tag $stagedExe $stagedSig $latestJsonPath --repo $releasesRepo --clobber
+          if ($LASTEXITCODE -ne 0) { throw "gh release upload failed with exit code $LASTEXITCODE" }
+
+      - name: Publish release after all assets and latest.json are uploaded
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $releasesRepo = "kamalesh-io/Lilviaa_software-releases"
+          gh release edit $tag --repo $releasesRepo --draft=false
+          if ($LASTEXITCODE -ne 0) { throw "gh release edit (--draft=false) failed with exit code $LASTEXITCODE" }
