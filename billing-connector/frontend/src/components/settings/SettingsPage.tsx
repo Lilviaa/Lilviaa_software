@@ -2,11 +2,18 @@ import { useState, useEffect } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { check, Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
-import { RefreshCw, Download, Lock, Shield, Info, CheckCircle2 } from "lucide-react";
+import { RefreshCw, Download, Lock, Shield, Info, CheckCircle2, KeyRound } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardContent } from "../ui/Card";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
-import { changeAppPassword, updateIdleTimeout } from "../../lib/api";
+import {
+  changeAppPassword,
+  clearStoredCredentials,
+  fetchConnectionMode,
+  getStoredCredentialsStatus,
+  saveStoredCredentials,
+  updateIdleTimeout,
+} from "../../lib/api";
 
 interface SettingsPageProps {
   idleTimeoutMinutes: number;
@@ -37,8 +44,22 @@ export function SettingsPage({
   const [timeoutSelection, setTimeoutSelection] = useState<number>(idleTimeoutMinutes);
   const [timeoutSavedMsg, setTimeoutSavedMsg] = useState("");
 
+  const [connMode, setConnMode] = useState("checking...");
+  const [proxyUrl, setProxyUrl] = useState("");
+  const [proxyToken, setProxyToken] = useState("");
+  const [hasStoredToken, setHasStoredToken] = useState(false);
+  const [connMsg, setConnMsg] = useState("");
+  const [savingConn, setSavingConn] = useState(false);
+
   useEffect(() => {
     getVersion().then(setAppVersion).catch(() => {});
+    fetchConnectionMode().then(setConnMode).catch(() => setConnMode("unconfigured"));
+    getStoredCredentialsStatus()
+      .then((s) => {
+        setProxyUrl(s.proxy_url || "");
+        setHasStoredToken(s.has_proxy_token);
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -138,6 +159,37 @@ export function SettingsPage({
     } catch (e) {
       console.error(e);
     }
+  };
+
+  const handleSaveConnection = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingConn(true);
+    setConnMsg("");
+    try {
+      const mode = await saveStoredCredentials({
+        proxyUrl,
+        proxyToken: proxyToken || undefined,
+      });
+      setConnMode(mode);
+      if (proxyToken.trim()) {
+        setHasStoredToken(true);
+        setProxyToken("");
+      }
+      setConnMsg("Credentials saved in Windows Credential Manager and reloaded.");
+    } catch (err: any) {
+      setConnMsg(`Failed: ${err?.message || err}`);
+    } finally {
+      setSavingConn(false);
+    }
+  };
+
+  const handleClearConnection = async () => {
+    await clearStoredCredentials();
+    setProxyUrl("");
+    setProxyToken("");
+    setHasStoredToken(false);
+    setConnMode("unconfigured");
+    setConnMsg("Cleared credentials from Windows Credential Manager.");
   };
 
   return (
@@ -272,6 +324,58 @@ export function SettingsPage({
               <Button type="submit" disabled={savingPw || !currentPassword || !newPassword}>
                 {savingPw ? "Updating..." : "Update Password"}
               </Button>
+            </form>
+          </CardContent>
+        </Card>
+
+        {/* Server Proxy Connection (OS Credential Store) */}
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <CardTitle className="flex items-center justify-between">
+              <span className="flex items-center gap-2">
+                <KeyRound className="h-5 w-5 text-primary" /> Server Proxy Connection (Windows Credential Manager)
+              </span>
+              <span className="rounded-full bg-cream border border-sand px-3 py-1 text-xs font-bold uppercase text-cocoa">
+                Mode: {connMode}
+              </span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleSaveConnection} className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-cocoa">Vercel Server Proxy URL</label>
+                <Input
+                  type="url"
+                  placeholder="https://your-lilviaa-proxy.vercel.app/api/proxy"
+                  value={proxyUrl}
+                  onChange={(e) => setProxyUrl(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-cocoa">
+                  Desktop API Token {hasStoredToken && <span className="text-emerald-600">(Saved in Credential Manager)</span>}
+                </label>
+                <Input
+                  type="password"
+                  placeholder={hasStoredToken ? "Leave blank to keep existing token" : "Enter DESKTOP_API_TOKEN"}
+                  value={proxyToken}
+                  onChange={(e) => setProxyToken(e.target.value)}
+                />
+              </div>
+              <div className="md:col-span-2 flex items-center justify-between gap-3">
+                <p className="text-xs text-cocoa/65">
+                  Credentials are stored securely in Windows Credential Manager, never in plain `.env` files.
+                </p>
+                <div className="flex gap-2">
+                  <Button type="button" variant="outline" onClick={handleClearConnection}>
+                    Clear
+                  </Button>
+                  <Button type="submit" disabled={savingConn || !proxyUrl}>
+                    {savingConn ? "Saving..." : "Save to Credential Store"}
+                  </Button>
+                </div>
+              </div>
+              {connMsg && <p className="md:col-span-2 text-xs font-semibold text-cocoa">{connMsg}</p>}
             </form>
           </CardContent>
         </Card>

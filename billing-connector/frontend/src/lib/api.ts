@@ -320,3 +320,39 @@ export async function updateIdleTimeout(idle_timeout_minutes: number): Promise<v
   });
   if (!res.ok) throw new Error("Failed to update idle timeout");
 }
+
+export interface ConnectionCredentialsStatus {
+  proxy_url: string;
+  has_proxy_token: boolean;
+  supabase_url: string;
+  has_supabase_anon_key: boolean;
+}
+
+export async function fetchConnectionMode(): Promise<string> {
+  const res = await apiFetch(`${API_BASE}/company-settings/connection-mode`);
+  if (!res.ok) return "unconfigured";
+  const data = await res.json();
+  return data.mode || "unconfigured";
+}
+
+export async function getStoredCredentialsStatus(): Promise<ConnectionCredentialsStatus> {
+  return invoke<ConnectionCredentialsStatus>("get_connection_credentials_status");
+}
+
+export async function saveStoredCredentials(payload: {
+  proxyUrl: string;
+  proxyToken?: string;
+  supabaseUrl?: string;
+  supabaseAnonKey?: string;
+}): Promise<string> {
+  return invoke<string>("save_connection_credentials", {
+    proxyUrl: payload.proxyUrl,
+    proxyToken: payload.proxyToken || null,
+    supabaseUrl: payload.supabaseUrl || null,
+    supabaseAnonKey: payload.supabaseAnonKey || null,
+  });
+}
+
+export async function clearStoredCredentials(): Promise<void> {
+  await invoke("clear_connection_credentials");
+}

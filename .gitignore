@@ -1,2 +1,11 @@
 ﻿venv/
+.venv/
 .env
+**/.env
+**/.env.*
+!**/.env.example
+*.key
+*.pem
+*.pfx
+*.p12
+updater.key
