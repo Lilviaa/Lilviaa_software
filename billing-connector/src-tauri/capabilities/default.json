@@ -10,6 +10,7 @@
     "opener:default",
     "dialog:default",
     "shell:default",
+    "process:default",
     "core:window:default",
     "core:window:allow-close",
     "core:window:allow-minimize",

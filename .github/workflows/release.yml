@@ -1,0 +1,100 @@
+name: Release Lilviaa Billing
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build-and-publish:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source repository
+        uses: actions/checkout@v4
+
+      - name: Extract release notes from CHANGELOG.md
+        id: notes
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $ver = $tag.TrimStart("v")
+          $changelog = Get-Content CHANGELOG.md -Raw
+          $pattern = "(?ms)^## \[\Q$ver\E\].*?(?=^## \[|\z)"
+          if ($changelog -match $pattern) {
+            $body = $Matches[0].Trim()
+          } else {
+            $body = "Release $tag"
+          }
+          $body | Out-File -FilePath release_notes.md -Encoding utf8
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install frontend & Tauri dependencies
+        working-directory: billing-connector
+        run: |
+          npm ci
+          npm ci --prefix frontend
+
+      - name: Build Python sidecar (without bundling .env)
+        working-directory: billing-connector
+        shell: pwsh
+        run: |
+          python -m venv .venv
+          .\.venv\Scripts\pip.exe install -r backend\requirements.txt pyinstaller
+          Push-Location backend
+          ..\.venv\Scripts\pyinstaller.exe --noconfirm app-backend.spec
+          Pop-Location
+          New-Item -ItemType Directory -Force -Path src-tauri\binaries | Out-Null
+          Copy-Item backend\dist\app-backend.exe src-tauri\binaries\app-backend-x86_64-pc-windows-msvc.exe -Force
+
+      - name: Build signed Tauri installer and updater artifacts
+        working-directory: billing-connector
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npm run tauri build
+
+      - name: Generate latest.json and publish to public releases-only repository
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $ver = $tag.TrimStart("v")
+          $releasesRepo = "kamalesh-io/Lilviaa_software-releases"
+          $nsisDir = "billing-connector\src-tauri\target\release\bundle\nsis"
+          $exe = Get-ChildItem $nsisDir -Filter "*-setup.exe" | Select-Object -First 1
+          $sig = Get-ChildItem $nsisDir -Filter "*-setup.exe.sig" | Select-Object -First 1
+          if (-not $exe -or -not $sig) {
+            throw "Missing NSIS installer or .sig updater artifact in $nsisDir"
+          }
+          $sigContent = (Get-Content $sig.FullName -Raw).Trim()
+          $pubDate = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+          $notes = (Get-Content release_notes.md -Raw).Trim()
+          $latestObj = @{
+            version = $ver
+            notes = $notes
+            pub_date = $pubDate
+            platforms = @{
+              "windows-x86_64" = @{
+                signature = $sigContent
+                url = "https://github.com/$releasesRepo/releases/download/$tag/$($exe.Name)"
+              }
+            }
+          }
+          $latestObj | ConvertTo-Json -Depth 5 | Out-File -FilePath latest.json -Encoding utf8
+          gh release create $tag $exe.FullName $sig.FullName latest.json `
+            --repo $releasesRepo `
+            --title "Lilviaa Billing $tag" `
+            --notes-file release_notes.md

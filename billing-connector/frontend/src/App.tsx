@@ -1,19 +1,93 @@
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { AppShell } from './components/layout/AppShell';
 import { PageType } from './components/layout/Sidebar';
 import { BillingPage } from './components/billing/BillingPage';
 import { OrdersPage } from './components/orders/OrdersPage';
 import { BackupPage } from './components/backup/BackupPage';
+import { SettingsPage } from './components/settings/SettingsPage';
+import { LockScreen } from './components/auth/LockScreen';
 import { listen } from '@tauri-apps/api/event';
+import { check, Update } from '@tauri-apps/plugin-updater';
+import { AuthStatus, fetchAuthStatus, lockApp, triggerBackup } from './lib/api';
 
 function App() {
   const [activePage, setActivePage] = useState<PageType>('billing');
   const [isClosing, setIsClosing] = useState(false);
+  const [authStatus, setAuthStatus] = useState<AuthStatus | null>(null);
+  const [isUnlocked, setIsUnlocked] = useState(false);
+  const [idleTimeoutMinutes, setIdleTimeoutMinutes] = useState(10);
+  const [startupUpdate, setStartupUpdate] = useState<Update | null>(null);
   const [lastBackupTime, setLastBackupTime] = useState<number | null>(() => {
     const saved = localStorage.getItem("lilviaa_last_backup_time");
     return saved ? parseInt(saved, 10) : null;
   });
+
+  const idleTimerRef = useRef<number | null>(null);
+
+  const loadAuthState = useCallback(async () => {
+    for (let attempt = 0; attempt < 20; attempt++) {
+      try {
+        const status = await fetchAuthStatus();
+        setAuthStatus(status);
+        setIdleTimeoutMinutes(status.idle_timeout_minutes ?? 10);
+        setIsUnlocked(status.password_configured ? status.unlocked : false);
+        return;
+      } catch {
+        await new Promise(r => setTimeout(r, 400));
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    loadAuthState();
+  }, [loadAuthState]);
+
+  const handleLockNow = useCallback(async () => {
+    try {
+      await lockApp();
+    } catch (e) {
+      console.error("Lock error:", e);
+    }
+    setIsUnlocked(false);
+    setAuthStatus(prev => (prev ? { ...prev, password_configured: true, unlocked: false } : prev));
+  }, []);
+
+  // Configurable idle auto-lock
+  useEffect(() => {
+    if (!isUnlocked || idleTimeoutMinutes <= 0) {
+      if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
+      return;
+    }
+
+    const resetTimer = () => {
+      if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
+      idleTimerRef.current = window.setTimeout(() => {
+        handleLockNow();
+      }, idleTimeoutMinutes * 60 * 1000);
+    };
+
+    const events = ['mousemove', 'keydown', 'mousedown', 'touchstart', 'scroll'];
+    events.forEach(ev => window.addEventListener(ev, resetTimer, { passive: true }));
+    resetTimer();
+
+    return () => {
+      if (idleTimerRef.current) window.clearTimeout(idleTimerRef.current);
+      events.forEach(ev => window.removeEventListener(ev, resetTimer));
+    };
+  }, [isUnlocked, idleTimeoutMinutes, handleLockNow]);
+
+  // Silent non-blocking update check after unlock
+  useEffect(() => {
+    if (!isUnlocked) return;
+    check()
+      .then(update => {
+        if (update) setStartupUpdate(update);
+      })
+      .catch(() => {
+        // Silent ignore when offline or releases repo not yet published
+      });
+  }, [isUnlocked]);
 
   useEffect(() => {
     const handleManualBackup = () => {
@@ -26,13 +100,10 @@ function App() {
     const backupInterval = setInterval(async () => {
       try {
         const savedDir = localStorage.getItem("lilviaa_backup_dir") || "";
-        const url = `http://localhost:8001/backup/trigger?target_dir=${encodeURIComponent(savedDir)}`;
-        const res = await fetch(url, { method: 'POST' });
-        if (res.ok) {
-          const now = Date.now();
-          setLastBackupTime(now);
-          localStorage.setItem("lilviaa_last_backup_time", now.toString());
-        }
+        await triggerBackup(savedDir);
+        const now = Date.now();
+        setLastBackupTime(now);
+        localStorage.setItem("lilviaa_last_backup_time", now.toString());
       } catch (e) {
         console.error("Auto-backup failed:", e);
       }
@@ -60,13 +131,49 @@ function App() {
     };
   }, []);
 
+  if (!authStatus) {
+    return (
+      <div className="flex h-screen w-full items-center justify-center bg-cream text-cocoa">
+        <div className="text-center">
+          <div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-4 border-sand border-t-primary" />
+          <p className="text-sm font-semibold">Starting Lilviaa Billing...</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <>
-      <AppShell activePage={activePage} onNavigate={setActivePage} lastBackupTime={lastBackupTime}>
+      {!isUnlocked && (
+        <LockScreen
+          passwordConfigured={authStatus.password_configured}
+          initialRetryAfter={authStatus.retry_after_seconds}
+          onUnlocked={() => {
+            setAuthStatus(prev => (prev ? { ...prev, password_configured: true, unlocked: true } : prev));
+            setIsUnlocked(true);
+          }}
+        />
+      )}
+
+      <AppShell
+        activePage={activePage}
+        onNavigate={setActivePage}
+        lastBackupTime={lastBackupTime}
+        onLockNow={handleLockNow}
+        updateAvailable={Boolean(startupUpdate)}
+      >
         {activePage === 'billing' && <BillingPage />}
         {activePage === 'offline-orders' && <OrdersPage defaultFilter="offline" />}
         {activePage === 'website-orders' && <OrdersPage defaultFilter="online" />}
         {activePage === 'backup' && <BackupPage />}
+        {activePage === 'settings' && (
+          <SettingsPage
+            idleTimeoutMinutes={idleTimeoutMinutes}
+            onIdleTimeoutChange={setIdleTimeoutMinutes}
+            onLockNow={handleLockNow}
+            startupUpdate={startupUpdate}
+          />
+        )}
       </AppShell>
       
       {isClosing && (

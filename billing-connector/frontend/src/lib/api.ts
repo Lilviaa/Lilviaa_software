@@ -1,4 +1,30 @@
-const API_BASE = "http://127.0.0.1:8001/api";
+import { invoke } from "@tauri-apps/api/core";
+
+const SERVER_BASE = "http://127.0.0.1:8001";
+const API_BASE = `${SERVER_BASE}/api`;
+
+let cachedSessionToken: string | null = null;
+
+export async function getSessionToken(): Promise<string> {
+  if (cachedSessionToken !== null) return cachedSessionToken;
+  try {
+    const token = await invoke<string>("get_session_token");
+    cachedSessionToken = token || "";
+  } catch {
+    cachedSessionToken = "";
+  }
+  return cachedSessionToken;
+}
+
+export async function apiFetch(pathOrUrl: string, init: RequestInit = {}): Promise<Response> {
+  const token = await getSessionToken();
+  const headers = new Headers(init.headers || {});
+  if (token) {
+    headers.set("X-Session-Token", token);
+  }
+  const url = pathOrUrl.startsWith("http") ? pathOrUrl : `${SERVER_BASE}${pathOrUrl}`;
+  return fetch(url, { ...init, headers });
+}
 
 export interface ApiVariant {
   id: string;
@@ -52,14 +78,14 @@ export interface OfflineOrderPayload {
 }
 
 export async function fetchCustomer(phone: string): Promise<ApiCustomer | null> {
-  const res = await fetch(`${API_BASE}/customers/${phone}`);
+  const res = await apiFetch(`${API_BASE}/customers/${phone}`);
   if (res.status === 404) return null;
   if (!res.ok) throw new Error("Failed to fetch customer");
   return res.json();
 }
 
 export async function upsertCustomer(customer: ApiCustomer): Promise<ApiCustomer> {
-  const res = await fetch(`${API_BASE}/customers/`, {
+  const res = await apiFetch(`${API_BASE}/customers/`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(customer),
@@ -69,13 +95,13 @@ export async function upsertCustomer(customer: ApiCustomer): Promise<ApiCustomer
 }
 
 export async function searchProducts(query: string): Promise<ApiProduct[]> {
-  const res = await fetch(`${API_BASE}/products/search?query=${encodeURIComponent(query)}`);
+  const res = await apiFetch(`${API_BASE}/products/search?query=${encodeURIComponent(query)}`);
   if (!res.ok) throw new Error("Failed to fetch products");
   return res.json();
 }
 
 export async function createOfflineOrder(order: OfflineOrderPayload): Promise<{order_id: string}> {
-  const res = await fetch(`${API_BASE}/orders/offline`, {
+  const res = await apiFetch(`${API_BASE}/orders/offline`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(order),
@@ -101,25 +127,25 @@ export async function fetchOrders(source?: string, search?: string, date?: strin
   if (search) url.searchParams.append("search", search);
   if (date) url.searchParams.append("date", date);
   
-  const res = await fetch(url.toString());
+  const res = await apiFetch(url.toString());
   if (!res.ok) throw new Error("Failed to fetch orders");
   return res.json();
 }
 
 export async function fetchOrderById(orderId: string): Promise<any> {
-  const res = await fetch(`${API_BASE}/orders/${orderId}`);
+  const res = await apiFetch(`${API_BASE}/orders/${orderId}`);
   if (!res.ok) throw new Error("Failed to fetch order");
   return res.json();
 }
 
 export async function fetchCompanySettings(): Promise<any> {
-  const res = await fetch(`${API_BASE}/company-settings/`);
+  const res = await apiFetch(`${API_BASE}/company-settings/`);
   if (!res.ok) throw new Error("Failed to fetch company settings");
   return res.json();
 }
 
 export async function markOrderAsPrinted(orderId: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/orders/${orderId}/print`, {
+  const res = await apiFetch(`${API_BASE}/orders/${orderId}/print`, {
     method: "PATCH"
   });
   if (!res.ok) throw new Error("Failed to mark order as printed");
@@ -129,7 +155,7 @@ export async function updateOrderShipping(
   orderId: string,
   payload: { courier_name?: string | null; tracking_number?: string | null }
 ): Promise<{ status: string; order?: any }> {
-  const res = await fetch(`${API_BASE}/orders/${orderId}/shipping`, {
+  const res = await apiFetch(`${API_BASE}/orders/${orderId}/shipping`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -139,7 +165,7 @@ export async function updateOrderShipping(
 }
 
 export async function createCustomProduct(payload: { name: string, price: number, gst_percentage: number }) {
-  const res = await fetch(`${API_BASE}/products/custom`, {
+  const res = await apiFetch(`${API_BASE}/products/custom`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload)
@@ -153,7 +179,7 @@ export async function softDeleteOrders(payload: {
   password?: string;
   reason?: string;
 }): Promise<{ status: string; deleted_ids: string[] }> {
-  const res = await fetch(`${API_BASE}/orders/delete`, {
+  const res = await apiFetch(`${API_BASE}/orders/delete`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -166,7 +192,7 @@ export async function softDeleteOrders(payload: {
 }
 
 export async function restoreOrders(orderIds: string[]): Promise<{ status: string; restored_ids: string[] }> {
-  const res = await fetch(`${API_BASE}/orders/restore`, {
+  const res = await apiFetch(`${API_BASE}/orders/restore`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ order_ids: orderIds }),
@@ -180,7 +206,7 @@ export async function purgeOrders(payload: {
   delete_remote: boolean;
   password?: string;
 }): Promise<{ status: string; purged_ids: string[]; remote_deleted: boolean }> {
-  const res = await fetch(`${API_BASE}/orders/purge`, {
+  const res = await apiFetch(`${API_BASE}/orders/purge`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -193,7 +219,104 @@ export async function purgeOrders(payload: {
 }
 
 export async function fetchDeletionAuditLog(limit = 100): Promise<any[]> {
-  const res = await fetch(`${API_BASE}/orders/audit-log?limit=${limit}`);
+  const res = await apiFetch(`${API_BASE}/orders/audit-log?limit=${limit}`);
   if (!res.ok) throw new Error("Failed to fetch deletion audit log");
   return res.json();
+}
+
+export async function fetchDefaultBackupDir(): Promise<string> {
+  const res = await apiFetch(`${SERVER_BASE}/backup/default-dir`);
+  if (!res.ok) throw new Error("Failed to fetch default backup dir");
+  const data = await res.json();
+  return data.default_dir;
+}
+
+export async function triggerBackup(targetDir?: string): Promise<any> {
+  const q = targetDir ? `?target_dir=${encodeURIComponent(targetDir)}` : "";
+  const res = await apiFetch(`${SERVER_BASE}/backup/trigger${q}`, { method: "POST" });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || "Backup failed");
+  return data;
+}
+
+export interface AuthStatus {
+  password_configured: boolean;
+  unlocked: boolean;
+  idle_timeout_minutes: number;
+  failed_attempts: number;
+  retry_after_seconds: number;
+}
+
+export async function fetchAuthStatus(): Promise<AuthStatus> {
+  const res = await apiFetch(`${API_BASE}/auth/status`);
+  if (!res.ok) throw new Error("Failed to fetch auth status");
+  return res.json();
+}
+
+export async function setupAppPassword(password: string): Promise<{ status: string; recovery_code: string }> {
+  const res = await apiFetch(`${API_BASE}/auth/setup`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ password }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || "Failed to set password");
+  return data;
+}
+
+export async function unlockApp(password: string): Promise<void> {
+  const res = await apiFetch(`${API_BASE}/auth/unlock`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ password }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err: any = new Error(data.detail || "Unlock failed");
+    err.status = res.status;
+    err.retryAfter = Number(res.headers.get("Retry-After") || 0);
+    throw err;
+  }
+}
+
+export async function lockApp(): Promise<void> {
+  await apiFetch(`${API_BASE}/auth/lock`, { method: "POST" });
+}
+
+export async function changeAppPassword(current_password: string, new_password: string): Promise<void> {
+  const res = await apiFetch(`${API_BASE}/auth/change-password`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ current_password, new_password }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || "Failed to change password");
+}
+
+export async function recoverAppPassword(
+  recovery_code: string,
+  new_password: string
+): Promise<{ status: string; recovery_code: string }> {
+  const res = await apiFetch(`${API_BASE}/auth/recover`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ recovery_code, new_password }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err: any = new Error(data.detail || "Recovery failed");
+    err.status = res.status;
+    err.retryAfter = Number(res.headers.get("Retry-After") || 0);
+    throw err;
+  }
+  return data;
+}
+
+export async function updateIdleTimeout(idle_timeout_minutes: number): Promise<void> {
+  const res = await apiFetch(`${API_BASE}/auth/idle-timeout`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ idle_timeout_minutes }),
+  });
+  if (!res.ok) throw new Error("Failed to update idle timeout");
 }

@@ -1,14 +1,19 @@
 
+import os
+import sys
+import hmac
 import asyncio
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
-from routers import customers, products, orders, settings, backup
-from local_db import run_local_migrations
+from routers import customers, products, orders, settings, backup, auth
+from local_db import is_app_password_configured, run_local_migrations
 
 app = FastAPI(title="Lilviaa Offline Billing Backend")
 
 scheduler = AsyncIOScheduler()
+SESSION_TOKEN = os.getenv("LILVIAA_SESSION_TOKEN")
 
 @app.on_event("startup")
 async def start_scheduler():
@@ -33,6 +38,27 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+@app.middleware("http")
+async def enforce_session_and_lock(request: Request, call_next):
+    path = request.url.path
+    if request.method == "OPTIONS" or path == "/health":
+        return await call_next(request)
+
+    expected = SESSION_TOKEN or os.getenv("LILVIAA_SESSION_TOKEN")
+    require_token = bool(expected) or (getattr(sys, "frozen", False) and os.getenv("LILVIAA_DEV_NO_TOKEN") != "1")
+    if require_token:
+        provided = request.headers.get("X-Session-Token", "")
+        if not expected or not hmac.compare_digest(provided, expected):
+            return JSONResponse(status_code=401, content={"detail": "Invalid or missing session token"})
+
+    # Prevent bypassing the App Lock via local HTTP API while locked
+    if not path.startswith("/api/auth") and path != "/backup/trigger":
+        if is_app_password_configured() and not auth.is_session_unlocked():
+            return JSONResponse(status_code=423, content={"detail": "Application is locked"})
+
+    return await call_next(request)
+
+app.include_router(auth.router)
 app.include_router(customers.router)
 app.include_router(products.router)
 app.include_router(orders.router)

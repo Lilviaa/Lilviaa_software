@@ -6,6 +6,7 @@ import pandas as pd
 from fastapi import APIRouter, HTTPException
 from typing import Optional
 from database import supabase
+from local_db import get_default_backup_dir
 
 router = APIRouter(prefix="/backup", tags=["Backup"])
 
@@ -30,7 +31,11 @@ TABLES_TO_BACKUP = [
     "pages"
 ]
 
-DEFAULT_BACKUP_DIR = r"C:\Lilviaa_backups"
+DEFAULT_BACKUP_DIR = str(get_default_backup_dir())
+
+@router.get("/default-dir")
+async def get_backup_default_dir():
+    return {"default_dir": DEFAULT_BACKUP_DIR}
 
 def manage_backup_folders(backup_dir: str):
     today_str = datetime.datetime.now().strftime("%Y-%m-%d")

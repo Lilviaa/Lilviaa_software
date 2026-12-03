@@ -1,12 +1,13 @@
 
-import { Download, FolderOpen } from "lucide-react";
+import { Download, FolderOpen, Database } from "lucide-react";
 import { Button } from "../ui/Button";
-import { Database } from "lucide-react";
 import { useState, useEffect } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
+import { fetchDefaultBackupDir, triggerBackup as apiTriggerBackup } from "../../lib/api";
 
 export function BackupPage() {
   const [backupDir, setBackupDir] = useState<string>("");
+  const [defaultDir, setDefaultDir] = useState<string>("");
   const [isBackingUp, setIsBackingUp] = useState(false);
 
   useEffect(() => {
@@ -14,6 +15,7 @@ export function BackupPage() {
     if (saved) {
       setBackupDir(saved);
     }
+    fetchDefaultBackupDir().then(setDefaultDir).catch(() => {});
   }, []);
 
   const selectDirectory = async () => {
@@ -34,18 +36,11 @@ export function BackupPage() {
   const triggerBackup = async () => {
     setIsBackingUp(true);
     try {
-      const res = await fetch(`http://localhost:8001/backup/trigger?target_dir=${encodeURIComponent(backupDir)}`, {
-        method: "POST"
-      });
-      const data = await res.json();
-      if (res.ok) {
-        window.dispatchEvent(new Event("manual-backup-triggered"));
-        alert("Backup completed successfully! Saved to: " + data.directory);
-      } else {
-        alert("Backup failed: " + data.detail);
-      }
-    } catch (e) {
-      alert("Error triggering backup: " + e);
+      const data = await apiTriggerBackup(backupDir);
+      window.dispatchEvent(new Event("manual-backup-triggered"));
+      alert("Backup completed successfully! Saved to: " + data.directory);
+    } catch (e: any) {
+      alert("Backup failed: " + (e?.message || e));
     } finally {
       setIsBackingUp(false);
     }
@@ -77,7 +72,7 @@ export function BackupPage() {
         <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-sm">
           <h3 className="mb-2 text-sm font-semibold text-cocoa/60 uppercase tracking-wider">Current Backup Location</h3>
           <p className="rounded-lg bg-sand/20 p-3 font-mono text-sm break-all text-cocoa">
-            {backupDir || "C:\Lilviaa_backups (Default)"}
+            {backupDir || (defaultDir ? `${defaultDir} (Default AppData)` : "%APPDATA%\\Lilviaa Billing\\backups (Default)")}
           </p>
         </div>
       </div>

@@ -1,0 +1,14 @@
+# Changelog
+
+All notable changes to **Lilviaa Billing** are documented in this file.
+
+## [1.1.0] - 2026-12-03
+
+### Added
+- **Courier & Tracking Support:** Replaced the legacy Shiprocket default on invoices with a selector for **ST Courier** and **DTDC**, plus an optional tracking/consignment number field on billing, order preview, and print preview. Backward-compatible with historical orders that stored Shiprocket or other courier names.
+- **Order Soft Delete & Trash:** Added per-row and bulk soft-delete for `Cancelled` and unprinted `Pending` orders, with confirmation listing Order IDs, bulk-delete password verification, a **Trash** tab to restore or permanently delete, and a local deletion audit log (`%APPDATA%\Lilviaa Billing\logs\deletion_audit.log`). Website orders are only hidden locally by default unless remote Supabase deletion is explicitly confirmed.
+- **Windows Installer & Branding:** Configured NSIS per-machine installer (`C:\Program Files\Lilviaa Billing`), Start Menu & Desktop shortcuts, uninstaller, publisher metadata, and multi-size `.ico` generated from the Lilviaa logo.
+- **AppData Storage:** Moved local SQLite database, pre-migration backups, audit logs, and default CSV backups to `%APPDATA%\Lilviaa Billing` so updates never overwrite user data.
+- **Auto-Update via GitHub Releases:** Added Tauri updater integration pointing to the public releases-only repository, silent startup checks, and a **Settings -> Software Updates** panel with release notes, download progress, and restart-to-install.
+- **App Lock & Session-Authenticated Sidecar:** Added first-launch password creation (`scrypt` salted hash), one-time recovery code flow, branded lock screen, configurable idle auto-lock (default 10 minutes), persistent lockout rate-limiting after 5 failed attempts, and per-session random `X-Session-Token` authentication between Tauri and the `127.0.0.1:8001` sidecar.
+- **Security & Server Proxy Scaffolding:** Removed `.env` bundling from the PyInstaller spec, added Windows Credential Manager storage via Tauri (`keyring`), scaffolded a Vercel serverless proxy for Class (c) secrets (`SUPABASE_SERVICE_ROLE_KEY`), added Supabase RLS lockdown SQL, and documented controls in `SECURITY.md`.
