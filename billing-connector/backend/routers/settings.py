@@ -26,6 +26,34 @@ async def connection_mode():
     return {"mode": get_connection_mode()}
 
 
+@router.get("/connection-status")
+async def connection_status():
+    mode = get_connection_mode()
+    if mode == "unconfigured":
+        return {
+            "mode": mode,
+            "connected": False,
+            "company_name": None,
+            "detail": "Server proxy not configured. Open Settings -> Server Proxy Connection.",
+        }
+    try:
+        res = supabase.table("company_settings").select("company_name").limit(1).execute()
+        company_name = res.data[0].get("company_name") if res.data else None
+        return {
+            "mode": mode,
+            "connected": True,
+            "company_name": company_name,
+            "detail": f"Connected via {'Vercel /api/proxy' if mode == 'proxy' else 'Direct Supabase'}",
+        }
+    except Exception as e:
+        return {
+            "mode": mode,
+            "connected": False,
+            "company_name": None,
+            "detail": str(e),
+        }
+
+
 @router.post("/reload-connection")
 async def reload_connection(payload: ConnectionReloadPayload):
     mode = reload_client(

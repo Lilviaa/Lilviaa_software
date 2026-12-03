@@ -42,6 +42,7 @@ export function OrdersPage({ defaultFilter = "all" }: OrdersPageProps) {
   const [orders, setOrders] = useState<any[]>([]);
   const [filter, setFilter] = useState<string>(defaultFilter === "online" ? "online" : "offline");
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [selectedOrderIds, setSelectedOrderIds] = useState<string[]>([]);
   const [selectedOrder, setSelectedOrder] = useState<any | null>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
@@ -97,6 +98,7 @@ export function OrdersPage({ defaultFilter = "all" }: OrdersPageProps) {
 
   const loadOrders = async () => {
     setLoading(true);
+    setLoadError("");
     try {
       const data = await fetchOrders(
         filter === "all" ? undefined : filter,
@@ -105,8 +107,9 @@ export function OrdersPage({ defaultFilter = "all" }: OrdersPageProps) {
       );
       setOrders(data);
       setSelectedOrderIds([]);
-    } catch (e) {
+    } catch (e: any) {
       console.error(e);
+      setLoadError(e?.message || "Failed to load orders. Check Settings -> Server Proxy Connection.");
     } finally {
       setLoading(false);
     }
@@ -389,6 +392,10 @@ export function OrdersPage({ defaultFilter = "all" }: OrdersPageProps) {
         {loading ? (
           <div className="flex h-full items-center justify-center text-cocoa/50 font-semibold">
             Loading orders...
+          </div>
+        ) : loadError ? (
+          <div className="flex h-full items-center justify-center p-6 text-center text-sm font-semibold text-red-600">
+            {loadError}
           </div>
         ) : displayOrders.length === 0 ? (
           <div className="flex h-full items-center justify-center">

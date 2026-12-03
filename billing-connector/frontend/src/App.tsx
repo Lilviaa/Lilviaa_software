@@ -9,7 +9,7 @@ import { SettingsPage } from './components/settings/SettingsPage';
 import { LockScreen } from './components/auth/LockScreen';
 import { listen } from '@tauri-apps/api/event';
 import { check, Update } from '@tauri-apps/plugin-updater';
-import { AuthStatus, fetchAuthStatus, lockApp, triggerBackup } from './lib/api';
+import { AuthStatus, BackendConnectionStatus, fetchAuthStatus, fetchConnectionStatus, lockApp, triggerBackup } from './lib/api';
 
 function App() {
   const [activePage, setActivePage] = useState<PageType>('billing');
@@ -18,6 +18,7 @@ function App() {
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [idleTimeoutMinutes, setIdleTimeoutMinutes] = useState(10);
   const [startupUpdate, setStartupUpdate] = useState<Update | null>(null);
+  const [connectionStatus, setConnectionStatus] = useState<BackendConnectionStatus | null>(null);
   const [lastBackupTime, setLastBackupTime] = useState<number | null>(() => {
     const saved = localStorage.getItem("lilviaa_last_backup_time");
     return saved ? parseInt(saved, 10) : null;
@@ -77,9 +78,10 @@ function App() {
     };
   }, [isUnlocked, idleTimeoutMinutes, handleLockNow]);
 
-  // Silent non-blocking update check after unlock
+  // Check live Supabase/proxy connection & silent update check after unlock
   useEffect(() => {
     if (!isUnlocked) return;
+    fetchConnectionStatus().then(setConnectionStatus).catch(() => {});
     check()
       .then(update => {
         if (update) setStartupUpdate(update);
@@ -144,7 +146,7 @@ function App() {
 
   return (
     <>
-      {!isUnlocked && (
+      {!isUnlocked ? (
         <LockScreen
           passwordConfigured={authStatus.password_configured}
           initialRetryAfter={authStatus.retry_after_seconds}
@@ -153,28 +155,30 @@ function App() {
             setIsUnlocked(true);
           }}
         />
+      ) : (
+        <AppShell
+          activePage={activePage}
+          onNavigate={setActivePage}
+          lastBackupTime={lastBackupTime}
+          onLockNow={handleLockNow}
+          updateAvailable={Boolean(startupUpdate)}
+          connectionStatus={connectionStatus}
+        >
+          {activePage === 'billing' && <BillingPage onOpenSettings={() => setActivePage('settings')} />}
+          {activePage === 'offline-orders' && <OrdersPage defaultFilter="offline" />}
+          {activePage === 'website-orders' && <OrdersPage defaultFilter="online" />}
+          {activePage === 'backup' && <BackupPage />}
+          {activePage === 'settings' && (
+            <SettingsPage
+              idleTimeoutMinutes={idleTimeoutMinutes}
+              onIdleTimeoutChange={setIdleTimeoutMinutes}
+              onLockNow={handleLockNow}
+              startupUpdate={startupUpdate}
+              onConnectionStatusChange={setConnectionStatus}
+            />
+          )}
+        </AppShell>
       )}
-
-      <AppShell
-        activePage={activePage}
-        onNavigate={setActivePage}
-        lastBackupTime={lastBackupTime}
-        onLockNow={handleLockNow}
-        updateAvailable={Boolean(startupUpdate)}
-      >
-        {activePage === 'billing' && <BillingPage />}
-        {activePage === 'offline-orders' && <OrdersPage defaultFilter="offline" />}
-        {activePage === 'website-orders' && <OrdersPage defaultFilter="online" />}
-        {activePage === 'backup' && <BackupPage />}
-        {activePage === 'settings' && (
-          <SettingsPage
-            idleTimeoutMinutes={idleTimeoutMinutes}
-            onIdleTimeoutChange={setIdleTimeoutMinutes}
-            onLockNow={handleLockNow}
-            startupUpdate={startupUpdate}
-          />
-        )}
-      </AppShell>
       
       {isClosing && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">

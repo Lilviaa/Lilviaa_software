@@ -1,7 +1,8 @@
 import logoUrl from '../../assets/Picsart_26-07-04_12-25-47-887.png';
-import { Receipt, Store, Globe, Database, Clock, Settings, Lock } from 'lucide-react';
+import { Receipt, Store, Globe, Database, Clock, Settings, Lock, Wifi, WifiOff } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { getVersion } from '@tauri-apps/api/app';
+import type { BackendConnectionStatus } from '../../lib/api';
 
 export type PageType = 'billing' | 'offline-orders' | 'website-orders' | 'backup' | 'settings';
 
@@ -11,9 +12,10 @@ interface SidebarProps {
   lastBackupTime?: number | null;
   onLockNow?: () => void;
   updateAvailable?: boolean;
+  connectionStatus?: BackendConnectionStatus | null;
 }
 
-export function Sidebar({ activePage, onNavigate, lastBackupTime, onLockNow, updateAvailable }: SidebarProps) {
+export function Sidebar({ activePage, onNavigate, lastBackupTime, onLockNow, updateAvailable, connectionStatus }: SidebarProps) {
 
   const [mins, setMins] = useState(0);
   const [appVersion, setAppVersion] = useState('1.1.0');
@@ -73,6 +75,31 @@ export function Sidebar({ activePage, onNavigate, lastBackupTime, onLockNow, upd
       </nav>
       
       <div className="mt-auto flex flex-col gap-2">
+        <button
+          onClick={() => onNavigate('settings')}
+          title={connectionStatus?.detail || 'Check Server Proxy Connection'}
+          className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold border transition-colors ${
+            connectionStatus?.connected
+              ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+              : connectionStatus?.mode === 'unconfigured'
+              ? 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+              : 'bg-red-50 text-red-700 border-red-200 hover:bg-red-100'
+          }`}
+        >
+          {connectionStatus?.connected ? (
+            <Wifi className="h-3.5 w-3.5 shrink-0" />
+          ) : (
+            <WifiOff className="h-3.5 w-3.5 shrink-0" />
+          )}
+          <span className="truncate">
+            {connectionStatus?.connected
+              ? `Supabase Online (${connectionStatus.mode === 'proxy' ? 'Proxy' : 'Direct'})`
+              : connectionStatus?.mode === 'unconfigured'
+              ? 'Setup Proxy Connection'
+              : 'Supabase Offline'}
+          </span>
+        </button>
+
         {onLockNow && (
           <button
             onClick={onLockNow}

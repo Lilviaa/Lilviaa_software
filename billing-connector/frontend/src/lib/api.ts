@@ -328,11 +328,26 @@ export interface ConnectionCredentialsStatus {
   has_supabase_anon_key: boolean;
 }
 
+export interface BackendConnectionStatus {
+  mode: string;
+  connected: boolean;
+  company_name?: string | null;
+  detail: string;
+}
+
 export async function fetchConnectionMode(): Promise<string> {
   const res = await apiFetch(`${API_BASE}/company-settings/connection-mode`);
   if (!res.ok) return "unconfigured";
   const data = await res.json();
   return data.mode || "unconfigured";
+}
+
+export async function fetchConnectionStatus(): Promise<BackendConnectionStatus> {
+  const res = await apiFetch(`${API_BASE}/company-settings/connection-status`);
+  if (!res.ok) {
+    return { mode: "unconfigured", connected: false, detail: "Unable to reach local backend" };
+  }
+  return res.json();
 }
 
 export async function getStoredCredentialsStatus(): Promise<ConnectionCredentialsStatus> {

@@ -25,7 +25,7 @@ export interface BillItem {
   available_variants: any[];
 }
 
-export function BillingPage() {
+export function BillingPage({ onOpenSettings }: { onOpenSettings?: () => void }) {
   const [customer, setCustomer] = useState({ name: "", phone: "", address: "", gst: "" });
   const [items, setItems] = useState<BillItem[]>([]);
   const [companySettings, setCompanySettings] = useState<any>(null);
@@ -43,6 +43,7 @@ export function BillingPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
+  const [connectionWarning, setConnectionWarning] = useState("");
   const [orderToPrint, setOrderToPrint] = useState<any>(null);
   
   const [showCustomModal, setShowCustomModal] = useState(false);
@@ -72,9 +73,15 @@ export function BillingPage() {
     const img = new Image();
     img.src = defaultLogo;
     
-    fetchCompanySettings().then(settings => {
-      setCompanySettings(settings);
-    }).catch(console.error);
+    fetchCompanySettings()
+      .then(settings => {
+        setCompanySettings(settings);
+        setConnectionWarning("");
+      })
+      .catch((err: any) => {
+        console.error(err);
+        setConnectionWarning(err?.message || "Supabase / Server Proxy is not connected.");
+      });
   }, []);
 
   useEffect(() => {
@@ -155,8 +162,10 @@ export function BillingPage() {
     try {
       const results = await searchProducts(query);
       setSearchResults(results);
-    } catch (e) {
+      setConnectionWarning("");
+    } catch (e: any) {
       console.error(e);
+      setConnectionWarning(e?.message || "Unable to fetch products. Check Server Proxy Connection in Settings.");
     }
   };
 
@@ -333,6 +342,16 @@ export function BillingPage() {
             <CardTitle>Products</CardTitle>
           </CardHeader>
           <CardContent className="flex-1 flex flex-col gap-4">
+            {connectionWarning && (
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
+                <span>{connectionWarning}</span>
+                {onOpenSettings && (
+                  <Button size="sm" variant="outline" onClick={onOpenSettings}>
+                    Open Settings
+                  </Button>
+                )}
+              </div>
+            )}
             <div className="flex gap-4 items-start w-full">
               <div className="flex-1">
                 <SearchAutocomplete<ApiProduct>

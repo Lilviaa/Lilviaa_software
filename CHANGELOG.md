@@ -2,6 +2,12 @@
 
 All notable changes to **Lilviaa Billing** are documented in this file.
 
+## [1.1.1] - 2026-12-03
+
+### Fixed
+- **Post-Unlock Data Loading:** Fixed `AppShell` / `BillingPage` mounting behind the Lock Screen before unlocking (which caused initial product and settings fetches to receive `423 Locked` and show empty results after unlock).
+- **Live Supabase / Proxy Status Indicator:** Added a live connection status badge in the Sidebar (`Supabase Online (Proxy)` / `Setup Proxy Connection` / `Supabase Offline`), a **Test Connection** button and live status badge in **Settings → Server Proxy Connection**, and clear connection warning banners on **Billing** and **Orders** if the proxy is unconfigured or unreachable.
+
 ## [1.1.0] - 2026-12-03
 
 ### Added

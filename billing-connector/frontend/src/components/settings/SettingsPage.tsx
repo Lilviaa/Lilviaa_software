@@ -7,9 +7,10 @@ import { Card, CardHeader, CardTitle, CardContent } from "../ui/Card";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
 import {
+  BackendConnectionStatus,
   changeAppPassword,
   clearStoredCredentials,
-  fetchConnectionMode,
+  fetchConnectionStatus,
   getStoredCredentialsStatus,
   saveStoredCredentials,
   updateIdleTimeout,
@@ -20,6 +21,7 @@ interface SettingsPageProps {
   onIdleTimeoutChange: (minutes: number) => void;
   onLockNow: () => void;
   startupUpdate?: Update | null;
+  onConnectionStatusChange?: (status: BackendConnectionStatus) => void;
 }
 
 export function SettingsPage({
@@ -27,6 +29,7 @@ export function SettingsPage({
   onIdleTimeoutChange,
   onLockNow,
   startupUpdate,
+  onConnectionStatusChange,
 }: SettingsPageProps) {
   const [appVersion, setAppVersion] = useState("1.1.0");
   const [checkingUpdate, setCheckingUpdate] = useState(false);
@@ -44,16 +47,29 @@ export function SettingsPage({
   const [timeoutSelection, setTimeoutSelection] = useState<number>(idleTimeoutMinutes);
   const [timeoutSavedMsg, setTimeoutSavedMsg] = useState("");
 
-  const [connMode, setConnMode] = useState("checking...");
+  const [connStatus, setConnStatus] = useState<BackendConnectionStatus | null>(null);
   const [proxyUrl, setProxyUrl] = useState("");
   const [proxyToken, setProxyToken] = useState("");
   const [hasStoredToken, setHasStoredToken] = useState(false);
   const [connMsg, setConnMsg] = useState("");
   const [savingConn, setSavingConn] = useState(false);
+  const [testingConn, setTestingConn] = useState(false);
+
+  const refreshLiveStatus = async () => {
+    setTestingConn(true);
+    try {
+      const st = await fetchConnectionStatus();
+      setConnStatus(st);
+      onConnectionStatusChange?.(st);
+      return st;
+    } finally {
+      setTestingConn(false);
+    }
+  };
 
   useEffect(() => {
     getVersion().then(setAppVersion).catch(() => {});
-    fetchConnectionMode().then(setConnMode).catch(() => setConnMode("unconfigured"));
+    refreshLiveStatus();
     getStoredCredentialsStatus()
       .then((s) => {
         setProxyUrl(s.proxy_url || "");
@@ -166,16 +182,20 @@ export function SettingsPage({
     setSavingConn(true);
     setConnMsg("");
     try {
-      const mode = await saveStoredCredentials({
+      await saveStoredCredentials({
         proxyUrl,
         proxyToken: proxyToken || undefined,
       });
-      setConnMode(mode);
       if (proxyToken.trim()) {
         setHasStoredToken(true);
         setProxyToken("");
       }
-      setConnMsg("Credentials saved in Windows Credential Manager and reloaded.");
+      const st = await refreshLiveStatus();
+      if (st.connected) {
+        setConnMsg(`Connected to Supabase (${st.company_name || "OK"}) via /api/proxy and saved in Windows Credential Manager.`);
+      } else {
+        setConnMsg(`Saved to Credential Manager, but connection check failed: ${st.detail}`);
+      }
     } catch (err: any) {
       setConnMsg(`Failed: ${err?.message || err}`);
     } finally {
@@ -188,7 +208,7 @@ export function SettingsPage({
     setProxyUrl("");
     setProxyToken("");
     setHasStoredToken(false);
-    setConnMode("unconfigured");
+    await refreshLiveStatus();
     setConnMsg("Cleared credentials from Windows Credential Manager.");
   };
 
@@ -331,12 +351,26 @@ export function SettingsPage({
         {/* Server Proxy Connection (OS Credential Store) */}
         <Card className="lg:col-span-2">
           <CardHeader>
-            <CardTitle className="flex items-center justify-between">
+            <CardTitle className="flex flex-wrap items-center justify-between gap-2">
               <span className="flex items-center gap-2">
                 <KeyRound className="h-5 w-5 text-primary" /> Server Proxy Connection (Windows Credential Manager)
               </span>
-              <span className="rounded-full bg-cream border border-sand px-3 py-1 text-xs font-bold uppercase text-cocoa">
-                Mode: {connMode}
+              <span
+                className={`rounded-full border px-3 py-1 text-xs font-bold uppercase ${
+                  connStatus?.connected
+                    ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+                    : connStatus?.mode === "unconfigured"
+                    ? "bg-amber-50 border-amber-200 text-amber-800"
+                    : "bg-red-50 border-red-200 text-red-700"
+                }`}
+              >
+                {connStatus?.connected
+                  ? `Online • ${connStatus.company_name || "Connected"} (${connStatus.mode})`
+                  : connStatus?.mode === "unconfigured"
+                  ? "Not Configured"
+                  : connStatus
+                  ? "Offline / Error"
+                  : "Checking..."}
               </span>
             </CardTitle>
           </CardHeader>
@@ -346,7 +380,7 @@ export function SettingsPage({
                 <label className="mb-1 block text-xs font-semibold text-cocoa">Vercel Server Proxy URL</label>
                 <Input
                   type="url"
-                  placeholder="https://your-lilviaa-proxy.vercel.app/api/proxy"
+                  placeholder="https://lilviaasoftware-server-proxy.vercel.app/api/proxy"
                   value={proxyUrl}
                   onChange={(e) => setProxyUrl(e.target.value)}
                 />
@@ -362,11 +396,14 @@ export function SettingsPage({
                   onChange={(e) => setProxyToken(e.target.value)}
                 />
               </div>
-              <div className="md:col-span-2 flex items-center justify-between gap-3">
+              <div className="md:col-span-2 flex flex-wrap items-center justify-between gap-3">
                 <p className="text-xs text-cocoa/65">
-                  Credentials are stored securely in Windows Credential Manager, never in plain `.env` files.
+                  {connStatus?.detail || "Credentials are stored securely in Windows Credential Manager, never in plain .env files."}
                 </p>
                 <div className="flex gap-2">
+                  <Button type="button" variant="outline" onClick={refreshLiveStatus} disabled={testingConn}>
+                    {testingConn ? "Testing..." : "Test Connection"}
+                  </Button>
                   <Button type="button" variant="outline" onClick={handleClearConnection}>
                     Clear
                   </Button>
@@ -375,7 +412,11 @@ export function SettingsPage({
                   </Button>
                 </div>
               </div>
-              {connMsg && <p className="md:col-span-2 text-xs font-semibold text-cocoa">{connMsg}</p>}
+              {connMsg && (
+                <p className={`md:col-span-2 text-xs font-semibold ${connStatus?.connected ? "text-emerald-700" : "text-red-600"}`}>
+                  {connMsg}
+                </p>
+              )}
             </form>
           </CardContent>
         </Card>
