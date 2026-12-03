@@ -19,7 +19,7 @@ jobs:
             throw "Missing required secret TAURI_SIGNING_PRIVATE_KEY. Configure it in Repository Settings -> Secrets and variables -> Actions."
           }
           if ([string]::IsNullOrWhiteSpace($env:RELEASES_REPO_TOKEN)) {
-            throw "Missing required secret RELEASES_REPO_TOKEN. Configure a PAT with contents:write on kamalesh-io/Lilviaa_software-releases."
+            throw "Missing required secret RELEASES_REPO_TOKEN. Configure a PAT with contents:write on Lilviaa/Lilviaa_software-releases."
           }
 
       - name: Checkout source repository
@@ -132,7 +132,7 @@ jobs:
         run: |
           $tag = "${{ github.ref_name }}"
           $ver = if ($tag.StartsWith("v")) { $tag.Substring(1) } else { $tag }
-          $releasesRepo = "kamalesh-io/Lilviaa_software-releases"
+          $releasesRepo = "Lilviaa/Lilviaa_software-releases"
           $notesPath = $env:RELEASE_NOTES_PATH
           if ([string]::IsNullOrWhiteSpace($notesPath) -or -not (Test-Path $notesPath)) {
             throw "RELEASE_NOTES_PATH is missing or does not exist: '$notesPath'"
@@ -202,6 +202,6 @@ jobs:
           GH_TOKEN: ${{ secrets.RELEASES_REPO_TOKEN }}
         run: |
           $tag = "${{ github.ref_name }}"
-          $releasesRepo = "kamalesh-io/Lilviaa_software-releases"
+          $releasesRepo = "Lilviaa/Lilviaa_software-releases"
           gh release edit $tag --repo $releasesRepo --draft=false
           if ($LASTEXITCODE -ne 0) { throw "gh release edit (--draft=false) failed with exit code $LASTEXITCODE" }

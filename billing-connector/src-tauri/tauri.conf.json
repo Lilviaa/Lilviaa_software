@@ -50,7 +50,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDhCRDM3MjJFMzBDMzM2QzYKUldUR05zTXdMbkxUaXpTNlZGU2xGQ290VVo5a251Q01BR1Nja3hmdWxjSW1lWUhOM0lFb205d2YK",
       "endpoints": [
-        "https://github.com/kamalesh-io/Lilviaa_software-releases/releases/latest/download/latest.json"
+        "https://github.com/Lilviaa/Lilviaa_software-releases/releases/latest/download/latest.json"
       ]
     }
   }
