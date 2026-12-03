@@ -48,7 +48,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IERDRDZEOEE4QTA4MTczNgpSV1EyRndpS2ltM05EVWs3U0xCd2JtRk9ZYnk3WEhxOTNnenNxU1NNQkpEWVZrWTRTb1dwdVJxLwo=",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDhCRDM3MjJFMzBDMzM2QzYKUldUR05zTXdMbkxUaXpTNlZGU2xGQ290VVo5a251Q01BR1Nja3hmdWxjSW1lWUhOM0lFb205d2YK",
       "endpoints": [
         "https://github.com/kamalesh-io/Lilviaa_software-releases/releases/latest/download/latest.json"
       ]
