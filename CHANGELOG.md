@@ -2,6 +2,12 @@
 
 All notable changes to **Lilviaa Billing** are documented in this file.
 
+## [1.1.2] - 2026-12-04
+
+### Fixed
+- **Friendly Offline / No Internet UI:** Added clear **"No Internet Connection"** banner, sidebar status pill (`Connected Online` / `No Internet Connection` / `Setup Server Connection` / `Token / Auth Error`), and human-readable network error messages instead of raw DNS/HTTP errors. Auto-reloads products and orders when internet reconnects.
+- **Clean Sidecar Shutdown:** Terminates the `app-backend.exe` process tree cleanly on app close so installers and auto-updates never hit a locked file error.
+
 ## [1.1.1] - 2026-12-03
 
 ### Fixed

@@ -365,11 +365,15 @@ export function SettingsPage({
                 }`}
               >
                 {connStatus?.connected
-                  ? `Online • ${connStatus.company_name || "Connected"} (${connStatus.mode})`
+                  ? `Connected Online • ${connStatus.company_name || "Supabase"}`
+                  : connStatus?.status === "no_internet"
+                  ? "No Internet Connection"
                   : connStatus?.mode === "unconfigured"
                   ? "Not Configured"
+                  : connStatus?.status === "auth_error"
+                  ? "Auth Error (401)"
                   : connStatus
-                  ? "Offline / Error"
+                  ? "Connection Offline"
                   : "Checking..."}
               </span>
             </CardTitle>

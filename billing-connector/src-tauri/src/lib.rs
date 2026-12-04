@@ -1,4 +1,5 @@
 use serde::Serialize;
+use std::sync::Mutex;
 use tauri::Emitter;
 use tauri::Manager;
 use tauri_plugin_shell::ShellExt;
@@ -6,6 +7,25 @@ use tauri_plugin_shell::ShellExt;
 const KEYRING_SERVICE: &str = "Lilviaa Billing";
 
 struct SessionState(String);
+struct SidecarPid(Mutex<Option<u32>>);
+
+fn kill_sidecar_tree(pid: u32) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        let _ = std::process::Command::new("taskkill")
+            .args(["/F", "/T", "/PID", &pid.to_string()])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output();
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = std::process::Command::new("kill")
+            .args(["-TERM", &pid.to_string()])
+            .output();
+    }
+}
 
 #[derive(Serialize)]
 struct ConnectionCredentialsStatus {
@@ -141,6 +161,7 @@ pub fn run() {
 
     let mut builder = tauri::Builder::default()
         .manage(SessionState(session_token))
+        .manage(SidecarPid(Mutex::new(None)))
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
@@ -170,8 +191,12 @@ pub fn run() {
                         command = command.env("SUPABASE_ANON_KEY", v);
                     }
                     match command.spawn() {
-                        Ok((_rx, _child)) => {
-                            println!("Successfully spawned backend sidecar");
+                        Ok((_rx, child)) => {
+                            let pid = child.pid();
+                            if let Ok(mut guard) = app.state::<SidecarPid>().0.lock() {
+                                *guard = Some(pid);
+                            }
+                            println!("Successfully spawned backend sidecar (pid={})", pid);
                         }
                         Err(e) => println!("Failed to spawn backend sidecar: {}", e),
                     }
@@ -185,6 +210,12 @@ pub fn run() {
                 api.prevent_close();
                 let window_clone = window.clone();
                 let token = window.state::<SessionState>().0.clone();
+                let sidecar_pid = window
+                    .state::<SidecarPid>()
+                    .0
+                    .lock()
+                    .ok()
+                    .and_then(|g| *g);
                 tauri::async_runtime::spawn(async move {
                     println!("Triggering backup before shutdown...");
                     let _ = window_clone.emit("app-closing", ());
@@ -194,6 +225,10 @@ pub fn run() {
                         .header("X-Session-Token", token)
                         .send()
                         .await;
+
+                    if let Some(pid) = sidecar_pid {
+                        kill_sidecar_tree(pid);
+                    }
 
                     println!("Backup completed. Shutting down.");
                     std::process::exit(0);

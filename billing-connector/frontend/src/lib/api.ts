@@ -16,6 +16,8 @@ export async function getSessionToken(): Promise<string> {
   return cachedSessionToken;
 }
 
+export const NO_INTERNET_MESSAGE = "No internet connection. Please connect to the internet and try again.";
+
 export async function apiFetch(pathOrUrl: string, init: RequestInit = {}): Promise<Response> {
   const token = await getSessionToken();
   const headers = new Headers(init.headers || {});
@@ -23,7 +25,32 @@ export async function apiFetch(pathOrUrl: string, init: RequestInit = {}): Promi
     headers.set("X-Session-Token", token);
   }
   const url = pathOrUrl.startsWith("http") ? pathOrUrl : `${SERVER_BASE}${pathOrUrl}`;
-  return fetch(url, { ...init, headers });
+  try {
+    return await fetch(url, { ...init, headers });
+  } catch {
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      throw new Error(NO_INTERNET_MESSAGE);
+    }
+    throw new Error("Unable to reach the local billing service. Please restart the app.");
+  }
+}
+
+async function parseApiError(res: Response, fallback: string): Promise<string> {
+  try {
+    const body = await res.json();
+    if (body?.detail) {
+      if (Array.isArray(body.detail)) {
+        return body.detail.map((e: any) => `${e.loc.join(".")}: ${e.msg}`).join(", ");
+      }
+      return String(body.detail);
+    }
+  } catch {
+    // ignore JSON parse failure
+  }
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    return NO_INTERNET_MESSAGE;
+  }
+  return fallback;
 }
 
 export interface ApiVariant {
@@ -80,7 +107,7 @@ export interface OfflineOrderPayload {
 export async function fetchCustomer(phone: string): Promise<ApiCustomer | null> {
   const res = await apiFetch(`${API_BASE}/customers/${phone}`);
   if (res.status === 404) return null;
-  if (!res.ok) throw new Error("Failed to fetch customer");
+  if (!res.ok) throw new Error(await parseApiError(res, "Failed to fetch customer"));
   return res.json();
 }
 
@@ -90,13 +117,13 @@ export async function upsertCustomer(customer: ApiCustomer): Promise<ApiCustomer
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(customer),
   });
-  if (!res.ok) throw new Error("Failed to upsert customer");
+  if (!res.ok) throw new Error(await parseApiError(res, "Failed to save customer"));
   return res.json();
 }
 
 export async function searchProducts(query: string): Promise<ApiProduct[]> {
   const res = await apiFetch(`${API_BASE}/products/search?query=${encodeURIComponent(query)}`);
-  if (!res.ok) throw new Error("Failed to fetch products");
+  if (!res.ok) throw new Error(await parseApiError(res, "Failed to fetch products"));
   return res.json();
 }
 
@@ -107,16 +134,7 @@ export async function createOfflineOrder(order: OfflineOrderPayload): Promise<{o
     body: JSON.stringify(order),
   });
   if (!res.ok) {
-    const error = await res.json();
-    let errorMessage = "Failed to create order";
-    if (error.detail) {
-      if (Array.isArray(error.detail)) {
-        errorMessage = error.detail.map((e: any) => `${e.loc.join('.')}: ${e.msg}`).join(', ');
-      } else {
-        errorMessage = error.detail;
-      }
-    }
-    throw new Error(errorMessage);
+    throw new Error(await parseApiError(res, "Failed to create order"));
   }
   return res.json();
 }
@@ -128,19 +146,19 @@ export async function fetchOrders(source?: string, search?: string, date?: strin
   if (date) url.searchParams.append("date", date);
   
   const res = await apiFetch(url.toString());
-  if (!res.ok) throw new Error("Failed to fetch orders");
+  if (!res.ok) throw new Error(await parseApiError(res, "Failed to fetch orders"));
   return res.json();
 }
 
 export async function fetchOrderById(orderId: string): Promise<any> {
   const res = await apiFetch(`${API_BASE}/orders/${orderId}`);
-  if (!res.ok) throw new Error("Failed to fetch order");
+  if (!res.ok) throw new Error(await parseApiError(res, "Failed to fetch order"));
   return res.json();
 }
 
 export async function fetchCompanySettings(): Promise<any> {
   const res = await apiFetch(`${API_BASE}/company-settings/`);
-  if (!res.ok) throw new Error("Failed to fetch company settings");
+  if (!res.ok) throw new Error(await parseApiError(res, "Failed to fetch company settings"));
   return res.json();
 }
 
@@ -148,7 +166,7 @@ export async function markOrderAsPrinted(orderId: string): Promise<void> {
   const res = await apiFetch(`${API_BASE}/orders/${orderId}/print`, {
     method: "PATCH"
   });
-  if (!res.ok) throw new Error("Failed to mark order as printed");
+  if (!res.ok) throw new Error(await parseApiError(res, "Failed to mark order as printed"));
 }
 
 export async function updateOrderShipping(
@@ -160,7 +178,7 @@ export async function updateOrderShipping(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
-  if (!res.ok) throw new Error("Failed to update order shipping details");
+  if (!res.ok) throw new Error(await parseApiError(res, "Failed to update order shipping details"));
   return res.json();
 }
 
@@ -170,7 +188,7 @@ export async function createCustomProduct(payload: { name: string, price: number
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload)
   });
-  if (!res.ok) throw new Error("Failed to create custom product");
+  if (!res.ok) throw new Error(await parseApiError(res, "Failed to create custom product"));
   return res.json();
 }
 
@@ -329,6 +347,7 @@ export interface ConnectionCredentialsStatus {
 }
 
 export interface BackendConnectionStatus {
+  status: "online" | "no_internet" | "unconfigured" | "auth_error" | "error";
   mode: string;
   connected: boolean;
   company_name?: string | null;
@@ -343,9 +362,22 @@ export async function fetchConnectionMode(): Promise<string> {
 }
 
 export async function fetchConnectionStatus(): Promise<BackendConnectionStatus> {
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    return {
+      status: "no_internet",
+      mode: "offline",
+      connected: false,
+      detail: NO_INTERNET_MESSAGE,
+    };
+  }
   const res = await apiFetch(`${API_BASE}/company-settings/connection-status`);
   if (!res.ok) {
-    return { mode: "unconfigured", connected: false, detail: "Unable to reach local backend" };
+    return {
+      status: "error",
+      mode: "unconfigured",
+      connected: false,
+      detail: await parseApiError(res, "Unable to reach the local billing service"),
+    };
   }
   return res.json();
 }

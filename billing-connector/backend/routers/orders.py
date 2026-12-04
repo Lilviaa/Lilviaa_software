@@ -168,6 +168,8 @@ async def mark_order_as_printed(order_id: str):
         if len(response.data) == 0:
             raise HTTPException(status_code=404, detail="Order not found")
         return {"status": "success"}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -228,6 +230,8 @@ async def create_offline_order(order: OfflineOrderCreate):
         supabase.table("orders").update(update_fields).eq("id", order_id).execute()
         
         return OrderResponse(order_id=order_id)
+    except HTTPException:
+        raise
     except Exception as e:
         # The RPC raises exceptions for insufficient stock or variant not found
         raise HTTPException(status_code=400, detail=str(e))
@@ -248,5 +252,7 @@ async def poll_online_orders(last_checked_at: str):
             .execute()
             
         return response.data
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

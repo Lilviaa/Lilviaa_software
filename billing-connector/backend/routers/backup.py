@@ -116,5 +116,7 @@ async def trigger_backup(target_dir: Optional[str] = None):
             "success": success_tables,
             "errors": error_tables
         }
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

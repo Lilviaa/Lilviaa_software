@@ -344,12 +344,17 @@ export function BillingPage({ onOpenSettings }: { onOpenSettings?: () => void })
           <CardContent className="flex-1 flex flex-col gap-4">
             {connectionWarning && (
               <div className="flex items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
-                <span>{connectionWarning}</span>
-                {onOpenSettings && (
-                  <Button size="sm" variant="outline" onClick={onOpenSettings}>
-                    Open Settings
+                <span className="font-medium">{connectionWarning}</span>
+                <div className="flex gap-2 shrink-0">
+                  <Button size="sm" variant="outline" onClick={() => handleSearchChange("")}>
+                    Retry
                   </Button>
-                )}
+                  {onOpenSettings && (
+                    <Button size="sm" variant="outline" onClick={onOpenSettings}>
+                      Open Settings
+                    </Button>
+                  )}
+                </div>
               </div>
             )}
             <div className="flex gap-4 items-start w-full">

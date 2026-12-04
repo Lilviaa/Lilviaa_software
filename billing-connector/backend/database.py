@@ -5,6 +5,26 @@ import httpx
 from fastapi import HTTPException
 from supabase import Client, create_client
 
+NO_INTERNET_MSG = "No internet connection. Please connect to the internet and try again."
+
+
+def is_network_exception(exc: Exception) -> bool:
+    if isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout, httpx.ReadTimeout, httpx.PoolTimeout, httpx.NetworkError)):
+        return True
+    msg = str(exc).lower()
+    return any(
+        token in msg
+        for token in (
+            "getaddrinfo",
+            "name resolution",
+            "connection refused",
+            "network is unreachable",
+            "timed out",
+            "connecterror",
+            "failed to establish a new connection",
+        )
+    )
+
 
 class _ProxyResponse:
     def __init__(self, data: Any):
@@ -103,15 +123,20 @@ class _ProxyQueryBuilder:
             "limit": self._limit,
             "single": self._single,
         }
-        res = httpx.post(
-            self._proxy_url,
-            json=payload,
-            headers={"Authorization": f"Bearer {self._proxy_token}"},
-            timeout=25.0,
-        )
+        try:
+            res = httpx.post(
+                self._proxy_url,
+                json=payload,
+                headers={"Authorization": f"Bearer {self._proxy_token}"},
+                timeout=25.0,
+            )
+        except (httpx.ConnectError, httpx.TimeoutException, httpx.NetworkError):
+            raise HTTPException(status_code=503, detail=NO_INTERNET_MSG)
         if res.status_code >= 400:
             detail = res.json().get("error") if "application/json" in res.headers.get("content-type", "") else res.text
-            raise RuntimeError(f"Server proxy error ({res.status_code}): {detail}")
+            if res.status_code == 401:
+                raise HTTPException(status_code=401, detail="Server authorization failed (401). Check your Desktop API Token in Settings.")
+            raise HTTPException(status_code=res.status_code, detail=f"Server proxy error ({res.status_code}): {detail}")
         return _ProxyResponse(res.json().get("data"))
 
 
@@ -123,15 +148,20 @@ class _ProxyRpcCall:
         self._params = params
 
     def execute(self) -> _ProxyResponse:
-        res = httpx.post(
-            self._proxy_url,
-            json={"kind": "rpc", "rpcName": self._rpc_name, "rpcParams": self._params},
-            headers={"Authorization": f"Bearer {self._proxy_token}"},
-            timeout=25.0,
-        )
+        try:
+            res = httpx.post(
+                self._proxy_url,
+                json={"kind": "rpc", "rpcName": self._rpc_name, "rpcParams": self._params},
+                headers={"Authorization": f"Bearer {self._proxy_token}"},
+                timeout=25.0,
+            )
+        except (httpx.ConnectError, httpx.TimeoutException, httpx.NetworkError):
+            raise HTTPException(status_code=503, detail=NO_INTERNET_MSG)
         if res.status_code >= 400:
             detail = res.json().get("error") if "application/json" in res.headers.get("content-type", "") else res.text
-            raise RuntimeError(f"Server proxy RPC error ({res.status_code}): {detail}")
+            if res.status_code == 401:
+                raise HTTPException(status_code=401, detail="Server authorization failed (401). Check your Desktop API Token in Settings.")
+            raise HTTPException(status_code=res.status_code, detail=f"Server proxy RPC error ({res.status_code}): {detail}")
         return _ProxyResponse(res.json().get("data"))
 
 

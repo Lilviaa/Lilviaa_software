@@ -19,6 +19,10 @@ function App() {
   const [idleTimeoutMinutes, setIdleTimeoutMinutes] = useState(10);
   const [startupUpdate, setStartupUpdate] = useState<Update | null>(null);
   const [connectionStatus, setConnectionStatus] = useState<BackendConnectionStatus | null>(null);
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+  const [reconnectTick, setReconnectTick] = useState(0);
   const [lastBackupTime, setLastBackupTime] = useState<number | null>(() => {
     const saved = localStorage.getItem("lilviaa_last_backup_time");
     return saved ? parseInt(saved, 10) : null;
@@ -78,10 +82,45 @@ function App() {
     };
   }, [isUnlocked, idleTimeoutMinutes, handleLockNow]);
 
+  const refreshConnection = useCallback(async () => {
+    try {
+      const st = await fetchConnectionStatus();
+      setConnectionStatus(st);
+      if (st.connected) {
+        setReconnectTick(t => t + 1);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  // Track browser/OS online & offline events and re-verify backend connection
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true);
+      if (isUnlocked) refreshConnection();
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+      setConnectionStatus({
+        status: 'no_internet',
+        mode: 'offline',
+        connected: false,
+        detail: 'No internet connection. Please connect to the internet and try again.',
+      });
+    };
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [isUnlocked, refreshConnection]);
+
   // Check live Supabase/proxy connection & silent update check after unlock
   useEffect(() => {
     if (!isUnlocked) return;
-    fetchConnectionStatus().then(setConnectionStatus).catch(() => {});
+    refreshConnection();
     check()
       .then(update => {
         if (update) setStartupUpdate(update);
@@ -89,7 +128,7 @@ function App() {
       .catch(() => {
         // Silent ignore when offline or releases repo not yet published
       });
-  }, [isUnlocked]);
+  }, [isUnlocked, refreshConnection]);
 
   useEffect(() => {
     const handleManualBackup = () => {
@@ -163,10 +202,12 @@ function App() {
           onLockNow={handleLockNow}
           updateAvailable={Boolean(startupUpdate)}
           connectionStatus={connectionStatus}
+          isOnline={isOnline}
+          onRetryConnection={refreshConnection}
         >
-          {activePage === 'billing' && <BillingPage onOpenSettings={() => setActivePage('settings')} />}
-          {activePage === 'offline-orders' && <OrdersPage defaultFilter="offline" />}
-          {activePage === 'website-orders' && <OrdersPage defaultFilter="online" />}
+          {activePage === 'billing' && <BillingPage key={`billing-${reconnectTick}`} onOpenSettings={() => setActivePage('settings')} />}
+          {activePage === 'offline-orders' && <OrdersPage key={`offline-${reconnectTick}`} defaultFilter="offline" />}
+          {activePage === 'website-orders' && <OrdersPage key={`online-${reconnectTick}`} defaultFilter="online" />}
           {activePage === 'backup' && <BackupPage />}
           {activePage === 'settings' && (
             <SettingsPage

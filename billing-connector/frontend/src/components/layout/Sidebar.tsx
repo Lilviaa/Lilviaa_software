@@ -13,9 +13,10 @@ interface SidebarProps {
   onLockNow?: () => void;
   updateAvailable?: boolean;
   connectionStatus?: BackendConnectionStatus | null;
+  isOnline?: boolean;
 }
 
-export function Sidebar({ activePage, onNavigate, lastBackupTime, onLockNow, updateAvailable, connectionStatus }: SidebarProps) {
+export function Sidebar({ activePage, onNavigate, lastBackupTime, onLockNow, updateAvailable, connectionStatus, isOnline = true }: SidebarProps) {
 
   const [mins, setMins] = useState(0);
   const [appVersion, setAppVersion] = useState('1.1.0');
@@ -77,26 +78,32 @@ export function Sidebar({ activePage, onNavigate, lastBackupTime, onLockNow, upd
       <div className="mt-auto flex flex-col gap-2">
         <button
           onClick={() => onNavigate('settings')}
-          title={connectionStatus?.detail || 'Check Server Proxy Connection'}
+          title={connectionStatus?.detail || 'Check Server Connection'}
           className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold border transition-colors ${
-            connectionStatus?.connected
+            !isOnline || connectionStatus?.status === 'no_internet'
+              ? 'bg-red-50 text-red-700 border-red-200 hover:bg-red-100'
+              : connectionStatus?.connected
               ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
               : connectionStatus?.mode === 'unconfigured'
               ? 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
               : 'bg-red-50 text-red-700 border-red-200 hover:bg-red-100'
           }`}
         >
-          {connectionStatus?.connected ? (
+          {isOnline && connectionStatus?.connected ? (
             <Wifi className="h-3.5 w-3.5 shrink-0" />
           ) : (
             <WifiOff className="h-3.5 w-3.5 shrink-0" />
           )}
           <span className="truncate">
-            {connectionStatus?.connected
-              ? `Supabase Online (${connectionStatus.mode === 'proxy' ? 'Proxy' : 'Direct'})`
+            {!isOnline || connectionStatus?.status === 'no_internet'
+              ? 'No Internet Connection'
+              : connectionStatus?.connected
+              ? 'Connected Online'
               : connectionStatus?.mode === 'unconfigured'
-              ? 'Setup Proxy Connection'
-              : 'Supabase Offline'}
+              ? 'Setup Server Connection'
+              : connectionStatus?.status === 'auth_error'
+              ? 'Token / Auth Error'
+              : 'Connection Offline'}
           </span>
         </button>
 
