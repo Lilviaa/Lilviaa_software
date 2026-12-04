@@ -2,11 +2,15 @@
 
 All notable changes to **Lilviaa Billing** are documented in this file.
 
+## [1.1.4] - 2026-12-04
+
+### Improved
+- **Fast Shutdown Backup:** Runs table backups concurrently across 6 worker threads (including `orders` and `order_items`) and caps the shutdown backup wait at 6 seconds so closing the app never hangs on `"Saving Backup..."`.
+
 ## [1.1.3] - 2026-12-04
 
 ### Fixed
 - **Client PC Startup Hang Fix:** Cleans up any stale `app-backend.exe` before spawning on port `8001`, increases sidecar boot wait from 8s to 45s for slower PCs / first-launch antivirus scans, writes sidecar logs to `%APPDATA%\Lilviaa Billing\logs\sidecar.log`, and replaces an infinite spinner with a clear diagnostic error + **Retry Startup** button if the sidecar exits or times out.
-- **Fast Shutdown Backup:** Runs table backups concurrently (including `orders` and `order_items`) with a 6-second shutdown timeout so closing the app never hangs on `"Saving Backup..."`.
 
 ## [1.1.2] - 2026-12-04
 
