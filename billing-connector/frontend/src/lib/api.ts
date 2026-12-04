@@ -400,6 +400,21 @@ export async function saveStoredCredentials(payload: {
   });
 }
 
+export interface SidecarStatus {
+  spawned: boolean;
+  exit_code: number | null;
+  last_error: string | null;
+  log_path: string;
+}
+
+export async function getSidecarStatus(): Promise<SidecarStatus | null> {
+  try {
+    return await invoke<SidecarStatus>("get_sidecar_status");
+  } catch {
+    return null;
+  }
+}
+
 export async function clearStoredCredentials(): Promise<void> {
   await invoke("clear_connection_credentials");
 }

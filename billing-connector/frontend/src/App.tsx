@@ -9,12 +9,14 @@ import { SettingsPage } from './components/settings/SettingsPage';
 import { LockScreen } from './components/auth/LockScreen';
 import { listen } from '@tauri-apps/api/event';
 import { check, Update } from '@tauri-apps/plugin-updater';
-import { AuthStatus, BackendConnectionStatus, fetchAuthStatus, fetchConnectionStatus, lockApp, triggerBackup } from './lib/api';
+import { AuthStatus, BackendConnectionStatus, fetchAuthStatus, fetchConnectionStatus, getSidecarStatus, lockApp, triggerBackup } from './lib/api';
 
 function App() {
   const [activePage, setActivePage] = useState<PageType>('billing');
   const [isClosing, setIsClosing] = useState(false);
   const [authStatus, setAuthStatus] = useState<AuthStatus | null>(null);
+  const [startupError, setStartupError] = useState<string | null>(null);
+  const [startupHint, setStartupHint] = useState("Starting Lilviaa Billing...");
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [idleTimeoutMinutes, setIdleTimeoutMinutes] = useState(10);
   const [startupUpdate, setStartupUpdate] = useState<Update | null>(null);
@@ -31,17 +33,37 @@ function App() {
   const idleTimerRef = useRef<number | null>(null);
 
   const loadAuthState = useCallback(async () => {
-    for (let attempt = 0; attempt < 20; attempt++) {
+    setStartupError(null);
+    setStartupHint("Starting Lilviaa Billing...");
+    let lastErrMsg = "Unable to reach the local billing service.";
+
+    for (let attempt = 0; attempt < 90; attempt++) {
+      if (attempt === 10) {
+        setStartupHint("Starting local billing service (first launch may take 15–30 seconds)...");
+      }
       try {
         const status = await fetchAuthStatus();
         setAuthStatus(status);
         setIdleTimeoutMinutes(status.idle_timeout_minutes ?? 10);
         setIsUnlocked(status.password_configured ? status.unlocked : false);
         return;
-      } catch {
-        await new Promise(r => setTimeout(r, 400));
+      } catch (err: any) {
+        lastErrMsg = err?.message || lastErrMsg;
+        const sidecar = await getSidecarStatus();
+        if (sidecar && (sidecar.exit_code !== null || sidecar.last_error)) {
+          const reason = sidecar.last_error || `Background service exited with code ${sidecar.exit_code}.`;
+          setStartupError(
+            `${reason} (Check antivirus/Windows Defender or inspect log: ${sidecar.log_path})`
+          );
+          return;
+        }
+        await new Promise(r => setTimeout(r, 500));
       }
     }
+
+    const finalSidecar = await getSidecarStatus();
+    const logInfo = finalSidecar?.log_path ? ` Log: ${finalSidecar.log_path}` : "";
+    setStartupError(`Timed out waiting for the local billing service (${lastErrMsg}).${logInfo}`);
   }, []);
 
   useEffect(() => {
@@ -174,11 +196,24 @@ function App() {
 
   if (!authStatus) {
     return (
-      <div className="flex h-screen w-full items-center justify-center bg-cream text-cocoa">
-        <div className="text-center">
-          <div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-4 border-sand border-t-primary" />
-          <p className="text-sm font-semibold">Starting Lilviaa Billing...</p>
-        </div>
+      <div className="flex h-screen w-full items-center justify-center bg-cream p-6 text-cocoa">
+        {startupError ? (
+          <div className="w-full max-w-md rounded-3xl border border-red-200 bg-white p-8 text-center shadow-xl">
+            <h2 className="mb-2 font-serif text-xl font-bold text-red-700">Failed to Start Billing Service</h2>
+            <p className="mb-5 text-xs text-cocoa/80 break-words">{startupError}</p>
+            <button
+              onClick={loadAuthState}
+              className="rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90"
+            >
+              Retry Startup
+            </button>
+          </div>
+        ) : (
+          <div className="text-center">
+            <div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-4 border-sand border-t-primary" />
+            <p className="text-sm font-semibold">{startupHint}</p>
+          </div>
+        )}
       </div>
     );
   }

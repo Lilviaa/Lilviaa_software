@@ -1,13 +1,60 @@
 use serde::Serialize;
+use std::fs::OpenOptions;
+use std::io::Write;
+use std::path::PathBuf;
 use std::sync::Mutex;
 use tauri::Emitter;
 use tauri::Manager;
+use tauri_plugin_shell::process::CommandEvent;
 use tauri_plugin_shell::ShellExt;
 
 const KEYRING_SERVICE: &str = "Lilviaa Billing";
 
 struct SessionState(String);
 struct SidecarPid(Mutex<Option<u32>>);
+
+#[derive(Clone, Serialize, Default)]
+struct SidecarStatus {
+    spawned: bool,
+    exit_code: Option<i32>,
+    last_error: Option<String>,
+    log_path: String,
+}
+
+struct SidecarStatusState(Mutex<SidecarStatus>);
+
+fn sidecar_log_path() -> PathBuf {
+    #[cfg(windows)]
+    let base = std::env::var_os("APPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."));
+    #[cfg(not(windows))]
+    let base = std::env::var_os("HOME")
+        .map(|h| PathBuf::from(h).join(".local").join("share"))
+        .unwrap_or_else(|| PathBuf::from("."));
+
+    let logs_dir = base.join("Lilviaa Billing").join("logs");
+    let _ = std::fs::create_dir_all(&logs_dir);
+    logs_dir.join("sidecar.log")
+}
+
+fn append_sidecar_log(path: &PathBuf, line: &str) {
+    if let Ok(mut f) = OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(f, "{}", line);
+    }
+}
+
+fn kill_stale_sidecars() {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
+        let _ = std::process::Command::new("taskkill")
+            .args(["/F", "/IM", "app-backend.exe"])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output();
+    }
+}
 
 fn kill_sidecar_tree(pid: u32) {
     #[cfg(windows)]
@@ -74,6 +121,15 @@ fn greet(name: &str) -> String {
 #[tauri::command]
 fn get_session_token(state: tauri::State<'_, SessionState>) -> String {
     state.0.clone()
+}
+
+#[tauri::command]
+fn get_sidecar_status(state: tauri::State<'_, SidecarStatusState>) -> SidecarStatus {
+    state
+        .0
+        .lock()
+        .map(|s| s.clone())
+        .unwrap_or_default()
 }
 
 #[tauri::command]
@@ -159,9 +215,18 @@ pub fn run() {
     let session_token = generate_session_token();
     let sidecar_token = session_token.clone();
 
+    let log_path = sidecar_log_path();
+    let initial_status = SidecarStatus {
+        spawned: false,
+        exit_code: None,
+        last_error: None,
+        log_path: log_path.to_string_lossy().to_string(),
+    };
+
     let mut builder = tauri::Builder::default()
         .manage(SessionState(session_token))
         .manage(SidecarPid(Mutex::new(None)))
+        .manage(SidecarStatusState(Mutex::new(initial_status)))
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
@@ -175,6 +240,11 @@ pub fn run() {
     builder
         .setup(move |app| {
             println!("Starting Python backend sidecar...");
+            let log_file = sidecar_log_path();
+            append_sidecar_log(&log_file, "=== Launching app-backend sidecar ===");
+            // Ensure no orphaned sidecar from a previous run holds port 8001
+            kill_stale_sidecars();
+
             match app.shell().sidecar("app-backend") {
                 Ok(mut command) => {
                     command = command.env("LILVIAA_SESSION_TOKEN", &sidecar_token);
@@ -191,17 +261,66 @@ pub fn run() {
                         command = command.env("SUPABASE_ANON_KEY", v);
                     }
                     match command.spawn() {
-                        Ok((_rx, child)) => {
+                        Ok((mut rx, child)) => {
                             let pid = child.pid();
                             if let Ok(mut guard) = app.state::<SidecarPid>().0.lock() {
                                 *guard = Some(pid);
                             }
+                            if let Ok(mut st) = app.state::<SidecarStatusState>().0.lock() {
+                                st.spawned = true;
+                                st.exit_code = None;
+                                st.last_error = None;
+                            }
+                            append_sidecar_log(&log_file, &format!("Spawned sidecar pid={}", pid));
+                            let app_handle = app.handle().clone();
+                            tauri::async_runtime::spawn(async move {
+                                while let Some(event) = rx.recv().await {
+                                    match event {
+                                        CommandEvent::Stdout(bytes) => {
+                                            let msg = String::from_utf8_lossy(&bytes);
+                                            append_sidecar_log(&log_file, msg.trim_end());
+                                        }
+                                        CommandEvent::Stderr(bytes) => {
+                                            let msg = String::from_utf8_lossy(&bytes);
+                                            append_sidecar_log(&log_file, msg.trim_end());
+                                        }
+                                        CommandEvent::Error(err) => {
+                                            append_sidecar_log(&log_file, &format!("[error] {}", err));
+                                            if let Ok(mut st) = app_handle.state::<SidecarStatusState>().0.lock() {
+                                                st.last_error = Some(err);
+                                            }
+                                        }
+                                        CommandEvent::Terminated(payload) => {
+                                            append_sidecar_log(&log_file, &format!("[terminated] code={:?} signal={:?}", payload.code, payload.signal));
+                                            if let Ok(mut st) = app_handle.state::<SidecarStatusState>().0.lock() {
+                                                st.exit_code = payload.code;
+                                            }
+                                            break;
+                                        }
+                                        _ => {}
+                                    }
+                                }
+                            });
                             println!("Successfully spawned backend sidecar (pid={})", pid);
                         }
-                        Err(e) => println!("Failed to spawn backend sidecar: {}", e),
+                        Err(e) => {
+                            let msg = format!("Failed to spawn backend sidecar: {}", e);
+                            append_sidecar_log(&log_file, &msg);
+                            if let Ok(mut st) = app.state::<SidecarStatusState>().0.lock() {
+                                st.last_error = Some(msg.clone());
+                            }
+                            println!("{}", msg);
+                        }
                     }
                 }
-                Err(e) => println!("Failed to create sidecar command: {}", e),
+                Err(e) => {
+                    let msg = format!("Failed to create sidecar command: {}", e);
+                    append_sidecar_log(&log_file, &msg);
+                    if let Ok(mut st) = app.state::<SidecarStatusState>().0.lock() {
+                        st.last_error = Some(msg.clone());
+                    }
+                    println!("{}", msg);
+                }
             }
             Ok(())
         })
@@ -239,6 +358,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             greet,
             get_session_token,
+            get_sidecar_status,
             get_connection_credentials_status,
             save_connection_credentials,
             clear_connection_credentials
