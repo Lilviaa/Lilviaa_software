@@ -2,6 +2,7 @@ import os
 import datetime
 import shutil
 import re
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import pandas as pd
 from fastapi import APIRouter, HTTPException
 from typing import Optional
@@ -11,6 +12,8 @@ from local_db import get_default_backup_dir
 router = APIRouter(prefix="/backup", tags=["Backup"])
 
 TABLES_TO_BACKUP = [
+    "orders",
+    "order_items",
     "users",
     "user_profiles",
     "products",
@@ -90,24 +93,23 @@ async def trigger_backup(target_dir: Optional[str] = None):
         success_tables = []
         error_tables = []
 
-        for table in TABLES_TO_BACKUP:
-            try:
-                res = supabase.table(table).select("*").execute()
-                data = res.data
-                
-                if data:
-                    df = pd.DataFrame(data)
-                    csv_path = os.path.join(run_folder, f"{table}.csv")
-                    df.to_csv(csv_path, index=False)
-                    success_tables.append(table)
-                else:
-                    df = pd.DataFrame()
-                    csv_path = os.path.join(run_folder, f"{table}.csv")
-                    df.to_csv(csv_path, index=False)
-                    success_tables.append(table)
-            except Exception as e:
-                print(f"Error backing up {table}: {e}")
-                error_tables.append(table)
+        def _backup_one(table: str):
+            res = supabase.table(table).select("*").execute()
+            data = res.data
+            df = pd.DataFrame(data) if data else pd.DataFrame()
+            csv_path = os.path.join(run_folder, f"{table}.csv")
+            df.to_csv(csv_path, index=False)
+            return table
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            futures = {pool.submit(_backup_one, table): table for table in TABLES_TO_BACKUP}
+            for fut in as_completed(futures):
+                table = futures[fut]
+                try:
+                    success_tables.append(fut.result())
+                except Exception as e:
+                    print(f"Error backing up {table}: {e}")
+                    error_tables.append(table)
 
         return {
             "status": "success" if not error_tables else "partial_success",

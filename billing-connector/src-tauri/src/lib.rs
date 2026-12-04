@@ -342,6 +342,7 @@ pub fn run() {
                     let _ = reqwest::Client::new()
                         .post("http://127.0.0.1:8001/backup/trigger")
                         .header("X-Session-Token", token)
+                        .timeout(std::time::Duration::from_secs(6))
                         .send()
                         .await;
 
